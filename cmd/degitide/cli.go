@@ -44,6 +44,8 @@ const cliHelp = `degitide — your portfolio, on your server
                                 Create a one-time Sure SimpleFIN setup token
   degitide sure status           List connections and their last read
   degitide sure revoke --id ID   Revoke one connection immediately
+  degitide mcp grants            List authorized MCP connections
+  degitide mcp revoke --id ID    Revoke an MCP connection immediately
   degitide version               Print the installed version
 
 Run commands inside Docker with: docker compose exec app degitide <command>
@@ -80,6 +82,10 @@ func runCLI(args []string) (bool, error) {
 	}
 	command := args[0]
 	rest := args[1:]
+	mcpAction := ""
+	if command == "mcp" && len(rest) > 0 {
+		mcpAction, rest = rest[0], rest[1:]
+	}
 	sureAction := "status"
 	if command == "sure" && len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
 		sureAction, rest = rest[0], rest[1:]
@@ -88,7 +94,7 @@ func runCLI(args []string) (bool, error) {
 	if add {
 		rest = rest[1:]
 	}
-	if command != "setup" && command != "accounts" && command != "connect" && command != "sync" && command != "status" && command != "sure" {
+	if command != "setup" && command != "accounts" && command != "connect" && command != "sync" && command != "status" && command != "sure" && command != "mcp" {
 		return true, fmt.Errorf("unknown command %q; run degitide help", command)
 	}
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
@@ -129,6 +135,22 @@ func runCLI(args []string) (bool, error) {
 		query = "?account=" + url.QueryEscape(*account)
 	}
 	switch command {
+	case "mcp":
+		switch mcpAction {
+		case "grants":
+			var grants any
+			if err := client.api(ctx, "GET", "/api/mcp/grants", nil, &grants); err != nil {
+				return true, err
+			}
+			return true, printJSON(grants)
+		case "revoke":
+			if *id == "" {
+				return true, errors.New("--id is required")
+			}
+			return true, client.api(ctx, "DELETE", "/api/mcp/grants/"+url.PathEscape(*id), map[string]any{}, nil)
+		default:
+			return true, errors.New("use mcp grants or mcp revoke --id ID")
+		}
 	case "sure":
 		switch sureAction {
 		case "token":

@@ -185,17 +185,13 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		serveAuthError(w, r, "static/login.html", authCSRFErrorCode(reason), reason, usernameInput)
 		return
 	}
-	username, _ := normalizeAdminUsername(r.PostForm.Get("username"))
-	expectedUsername := sha256.Sum256([]byte(admin.Username))
-	suppliedUsername := sha256.Sum256([]byte(username))
-	usernameValid := subtle.ConstantTimeCompare(suppliedUsername[:], expectedUsername[:]) == 1
 	if !beginPasswordWork() {
 		serveAuthError(w, r, "static/login.html", "busy", "password_work_busy", usernameInput)
 		return
 	}
-	passwordValid := verifyPassword(admin.PasswordHash, r.PostForm.Get("password"))
+	valid := verifyAdminCredentials(admin, r.PostForm.Get("username"), r.PostForm.Get("password"))
 	endPasswordWork()
-	if !usernameValid || !passwordValid {
+	if !valid {
 		serveAuthError(w, r, "static/login.html", "invalid", "credentials_invalid", usernameInput)
 		return
 	}
@@ -203,6 +199,14 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	clearAuthCSRFCookie(w, r)
 	setDashboardSession(w, r, s.options.APIToken, admin)
 	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+func verifyAdminCredentials(admin *db.Admin, username, password string) bool {
+	username, _ = normalizeAdminUsername(username)
+	expected := sha256.Sum256([]byte(admin.Username))
+	supplied := sha256.Sum256([]byte(username))
+	validUsername := subtle.ConstantTimeCompare(supplied[:], expected[:]) == 1
+	return verifyPassword(admin.PasswordHash, password) && validUsername
 }
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {

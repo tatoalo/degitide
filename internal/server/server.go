@@ -33,6 +33,7 @@ type Server struct {
 }
 
 type Options struct {
+	MCP          *MCPConfig
 	APIToken     string
 	AllowedHosts string
 	Version      string
@@ -65,12 +66,11 @@ func New(database *db.DB, worker *browser.Client, scheduler PullScheduler, confi
 }
 
 func (s *Server) Router() http.Handler {
-	return securityHeaders(
-		guardRequests(
-			s.simpleFINRouter(authenticateDashboard(s.mux, s.db, s.options.APIToken)),
-			s.options.AllowedHosts,
-		),
-	)
+	dashboard := guardRequests(s.simpleFINRouter(authenticateDashboard(s.mux, s.db, s.options.APIToken)), s.options.AllowedHosts)
+	if s.options.MCP != nil {
+		return securityHeaders(s.mcpRouter(dashboard))
+	}
+	return securityHeaders(dashboard)
 }
 
 func (s *Server) routes() {
@@ -104,6 +104,11 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/integrations/sure", s.listSimpleFIN)
 	s.mux.HandleFunc("POST /api/integrations/sure", s.createSimpleFIN)
 	s.mux.HandleFunc("DELETE /api/integrations/sure/{id}", s.revokeSimpleFIN)
+
+	if s.options.MCP != nil {
+		s.mux.HandleFunc("GET /api/mcp/grants", s.listMCPGrants)
+		s.mux.HandleFunc("DELETE /api/mcp/grants/{id}", s.revokeMCPGrant)
+	}
 
 	// Embedded web UI
 	staticFS, _ := fs.Sub(webFiles, "static")
@@ -266,22 +271,8 @@ func (s *Server) handleHoldings(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var latest db.Holding
-	result := s.db.Where("account_id = ?", account.ID).Order("snapshot_date DESC").Limit(1).Find(&latest)
-	if result.Error != nil {
-		writeError(w, http.StatusInternalServerError, result.Error)
-		return
-	}
-	if result.RowsAffected == 0 {
-		writeJSON(w, []db.Holding{})
-		return
-	}
-	var holdings []db.Holding
-	snapshot := latest.SnapshotDate
-	if account.SnapshotDate != nil {
-		snapshot = *account.SnapshotDate
-	}
-	if err := s.db.Where("snapshot_date = ? AND account_id = ?", snapshot, account.ID).Order("symbol ASC").Find(&holdings).Error; err != nil {
+	holdings, _, err := s.db.CurrentHoldings(account)
+	if err != nil {
 		writeError(w, http.StatusInternalServerError, err)
 		return
 	}

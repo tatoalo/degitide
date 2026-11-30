@@ -14,6 +14,8 @@ docker compose up -d --build
 
 Open [the dashboard](http://127.0.0.1:8391), create your local administrator, and connect your DEGIRO account. Your data is stored in the Docker volume. For a remote server, use an SSH tunnel.
 
+Connect a cloud assistant to selected accounts through the optional [read-only MCP endpoint](docs/mcp.md).
+
 See the [operating guide](docs/usage.md) for the CLI, backups and remote access, or the [split deployment guide](docs/split-deployment.md) for service isolation.
 
 [MIT license](LICENSE). Degitide is independent of DEGIRO.

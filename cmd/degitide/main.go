@@ -53,6 +53,14 @@ func main() {
 		log.Fatal("DEGITIDE_API_TOKEN or DEGITIDE_API_TOKEN_FILE is required when binding outside loopback")
 	}
 
+	mcpConfig, err := server.LoadMCPConfig(os.Getenv("DEGITIDE_MCP_CONFIG_FILE"))
+	if err != nil {
+		log.Fatalf("MCP configuration: %v", err)
+	}
+	if mcpConfig != nil && cfg.APIToken == "" {
+		log.Fatal("MCP requires dashboard authentication")
+	}
+
 	// Init database
 	database, err := db.New(cfg.Database)
 	if err != nil {
@@ -81,6 +89,7 @@ func main() {
 
 	// HTTP server
 	app := server.New(database, worker, sched, server.Options{
+		MCP:          mcpConfig,
 		APIToken:     cfg.APIToken,
 		AllowedHosts: cfg.AllowedHosts,
 		Version:      version,

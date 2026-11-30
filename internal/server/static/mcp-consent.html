@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Connect to Degitide</title>
+    <link rel="stylesheet" href="/auth.css" />
+  </head>
+  <body>
+    <header class="auth-header"><span class="brand"><img src="/brand.svg" alt="" />degitide</span></header>
+    <main class="auth-shell">
+      <section class="auth-form">
+        {{if .Approval}}
+        <h1>Share accounts</h1>
+        <p class="auth-copy"><strong>{{.Client}}</strong> will be able to read holdings, valuations, transactions and value history for the accounts you select.</p>
+        <form action="/oauth/consent" method="post">
+          <input type="hidden" name="approval" value="{{.Approval}}" />
+          <input type="hidden" name="csrf_token" value="{{.CSRF}}" />
+          <fieldset class="field"><legend>Accounts</legend>
+            {{range .Accounts}}<label><input type="checkbox" name="account" value="{{.ID}}" /> {{.Name}} ({{.ID}})</label>{{end}}
+          </fieldset>
+          {{if .Error}}<p role="alert">{{.Error}}</p>{{end}}
+          <button class="button primary" name="decision" value="allow">Allow read access</button>
+          <button class="button" name="decision" value="deny">Deny</button>
+        </form>
+        {{else}}
+        <h1>Connect {{.Client}}</h1>
+        <p class="auth-copy">Sign in with your Degitide administrator account to choose which accounts to share.</p>
+        <form method="post">
+          <input type="hidden" name="csrf_token" value="{{.CSRF}}" />
+          <div class="field"><label for="username">Username</label><input class="input" id="username" name="username" autocomplete="username" maxlength="64" required /></div>
+          <div class="field"><label for="password">Password</label><input class="input" type="password" id="password" name="password" autocomplete="current-password" maxlength="256" required /></div>
+          {{if .Error}}<p role="alert">{{.Error}}</p>{{end}}
+          <button class="button primary" type="submit">Continue</button>
+        </form>
+        {{end}}
+      </section>
+    </main>
+  </body>
+</html>

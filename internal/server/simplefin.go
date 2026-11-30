@@ -1,10 +1,8 @@
 package server
 
 import (
-	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,11 +16,6 @@ import (
 	"github.com/tatoalo/degitide/internal/db"
 	"github.com/tatoalo/degitide/internal/simplefin"
 )
-
-func secretHash(s string) string {
-	digest := sha256.Sum256([]byte(s))
-	return hex.EncodeToString(digest[:])
-}
 
 // This mux is separate from dashboard authentication. Its only capabilities
 // are a one-time claim and reads of a scoped, normalized feed.
