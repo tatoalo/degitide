@@ -11,6 +11,7 @@ import (
 )
 
 type MCPClient struct {
+	Name        string `json:"client_name,omitempty"`
 	RedirectURI string `json:"redirect_uri"`
 	SecretHash  string `json:"secret_sha256"`
 }

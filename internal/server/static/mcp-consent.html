@@ -3,35 +3,47 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Connect to Degitide</title>
+    <title>{{if .Approval}}Authorize MCP access{{else}}Connect an MCP client{{end}} · Degitide</title>
     <link rel="stylesheet" href="/auth.css" />
   </head>
   <body>
     <header class="auth-header"><span class="brand"><img src="/brand.svg" alt="" />degitide</span></header>
     <main class="auth-shell">
       <section class="auth-form">
+        <div class="mcp-client">
+          <span class="mcp-bot" aria-hidden="true">🤖</span>
+          <div>
+            <p class="eyebrow">{{if .ClientName}}Requesting MCP client{{else}}MCP client ID{{end}}</p>
+            <p>{{if .ClientName}}{{.ClientName}}{{else}}{{.ClientID}}{{end}}</p>
+          </div>
+        </div>
         {{if .Approval}}
-        <h1>Share accounts</h1>
-        <p class="auth-copy"><strong>{{.Client}}</strong> will be able to read holdings, valuations, transactions and value history for the accounts you select.</p>
+        <h1>Authorize MCP access</h1>
+        <p class="auth-copy">Choose the accounts this client can read with Degitide’s MCP tools. It can see holdings, valuations, transactions and value history.</p>
         <form action="/oauth/consent" method="post">
           <input type="hidden" name="approval" value="{{.Approval}}" />
           <input type="hidden" name="csrf_token" value="{{.CSRF}}" />
-          <fieldset class="field"><legend>Accounts</legend>
-            {{range .Accounts}}<label><input type="checkbox" name="account" value="{{.ID}}" /> {{.Name}} ({{.ID}})</label>{{end}}
+          <fieldset class="mcp-accounts"><legend>Accounts to share</legend>
+            {{range .Accounts}}
+            <label>
+              <input type="checkbox" name="account" value="{{.ID}}" />
+              <span>{{.Name}}</span><small>{{.ID}}</small>
+            </label>
+            {{end}}
           </fieldset>
           {{if .Error}}<p role="alert">{{.Error}}</p>{{end}}
           <button class="button primary" name="decision" value="allow">Allow read access</button>
           <button class="button" name="decision" value="deny">Deny</button>
         </form>
         {{else}}
-        <h1>Connect {{.Client}}</h1>
-        <p class="auth-copy">Sign in with your Degitide administrator account to choose which accounts to share.</p>
+        <h1>Connect to Degitide</h1>
+        <p class="auth-copy">Sign in as a Degitide administrator to choose which accounts this MCP client can read.</p>
         <form method="post">
           <input type="hidden" name="csrf_token" value="{{.CSRF}}" />
           <div class="field"><label for="username">Username</label><input class="input" id="username" name="username" autocomplete="username" maxlength="64" required /></div>
           <div class="field"><label for="password">Password</label><input class="input" type="password" id="password" name="password" autocomplete="current-password" maxlength="256" required /></div>
           {{if .Error}}<p role="alert">{{.Error}}</p>{{end}}
-          <button class="button primary" type="submit">Continue</button>
+          <button class="button primary" type="submit">Choose accounts</button>
         </form>
         {{end}}
       </section>

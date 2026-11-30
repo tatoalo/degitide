@@ -12,13 +12,14 @@ printf '%s' "$mcp_secret" | openssl dgst -sha256
 unset mcp_secret
 ```
 
-Create `mcp.json` with your public origin, client ID, redirect URI and the resulting 64 hexadecimal characters. Each client gets its own registration.
+Create `mcp.json` with your public origin, client ID, redirect URI and the resulting 64 hexadecimal characters. Each client gets its own registration. Set `client_name` to the app name users should see during sign-in and consent. If omitted, Degitide shows the registered client ID.
 
 ```json
 {
   "origin": "https://portfolio-mcp.example.org",
   "clients": {
     "portfolio-assistant": {
+      "client_name": "Portfolio Assistant",
       "redirect_uri": "https://assistant.example.org/oauth/callback",
       "secret_sha256": "<64-character SHA-256 digest>"
     }

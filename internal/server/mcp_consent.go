@@ -16,11 +16,12 @@ import (
 var mcpConsentPage = template.Must(template.ParseFS(webFiles, "static/mcp-consent.html"))
 
 type consentPage struct {
-	Client   string
-	CSRF     string
-	Approval string
-	Accounts []db.Account
-	Error    string
+	ClientID   string
+	ClientName string
+	CSRF       string
+	Approval   string
+	Accounts   []db.Account
+	Error      string
 }
 
 func (s *Server) renderConsent(w http.ResponseWriter, r *http.Request, status int, page consentPage) {
@@ -30,7 +31,9 @@ func (s *Server) renderConsent(w http.ResponseWriter, r *http.Request, status in
 		return
 	}
 	page.CSRF = token
-	callback, _ := url.Parse(s.options.MCP.Clients[page.Client].RedirectURI)
+	client := s.options.MCP.Clients[page.ClientID]
+	page.ClientName = strings.TrimSpace(client.Name)
+	callback, _ := url.Parse(client.RedirectURI)
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self' https://"+callback.Host+"; style-src 'self'; font-src 'self'; img-src 'self'")
 	setAuthCSRFCookie(w, r, token)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -77,7 +80,7 @@ func (s *Server) authorizeMCP(w http.ResponseWriter, r *http.Request) {
 		redirectError("invalid_request")
 		return
 	}
-	page := consentPage{Client: id}
+	page := consentPage{ClientID: id}
 	if r.Method == http.MethodGet {
 		s.renderConsent(w, r, 200, page)
 		return
@@ -172,7 +175,7 @@ func (s *Server) consentMCP(w http.ResponseWriter, r *http.Request) {
 			oauthError(w, 500, "server_error")
 			return
 		}
-		s.renderConsent(w, r, 400, consentPage{Client: grant.ClientID, Approval: r.PostForm.Get("approval"), Accounts: accounts, Error: "Choose at least one account to share."})
+		s.renderConsent(w, r, 400, consentPage{ClientID: grant.ClientID, Approval: r.PostForm.Get("approval"), Accounts: accounts, Error: "Choose at least one account to share."})
 		return
 	}
 	var count int64

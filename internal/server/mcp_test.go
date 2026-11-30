@@ -56,7 +56,7 @@ func newMCPFixture(t *testing.T) *mcpFixture {
 	}
 	app := httptest.NewUnstartedServer(nil)
 	cfg := &MCPConfig{Origin: "https://" + app.Listener.Addr().String(), Clients: map[string]MCPClient{
-		cloudID: {RedirectURI: callbackURI, SecretHash: secretHash(cloudSecret)},
+		cloudID: {Name: "Portfolio Assistant", RedirectURI: callbackURI, SecretHash: secretHash(cloudSecret)},
 		"other": {RedirectURI: "https://other.example/callback", SecretHash: secretHash("other-secret")},
 	}}
 	service := New(database, nil, &fakeScheduler{}, Options{MCP: cfg, APIToken: "dashboard-test-token", Version: "test"})
@@ -116,12 +116,15 @@ func (f *mcpFixture) signIn() url.Values {
 	if strings.Contains(login, "Shared account") {
 		f.Fatal("account name visible before sign-in")
 	}
+	if !strings.Contains(login, "Portfolio Assistant") {
+		f.Fatal("missing registered client name on sign-in")
+	}
 	form := url.Values{"username": {"admin"}, "password": {"test-password"}}
 	f.request("POST", path, form, nil, 403)
 	form.Set(authCSRFField, hiddenField(f.T, login, authCSRFField))
 	_, page := f.request("POST", path, form, map[string]string{"Origin": f.app.URL}, 200)
-	if !strings.Contains(page, "Shared account") {
-		f.Fatal("missing account picker")
+	if !strings.Contains(page, "Shared account") || !strings.Contains(page, "Portfolio Assistant") {
+		f.Fatal("account picker must identify the requesting client")
 	}
 	return url.Values{authCSRFField: {hiddenField(f.T, page, authCSRFField)}, "approval": {hiddenField(f.T, page, "approval")}}
 }
@@ -182,6 +185,14 @@ func TestMCPDiscoveryAndConsent(t *testing.T) {
 		}
 	}
 	q := f.authorization()
+	q.Set("client_id", "other")
+	q.Set("redirect_uri", "https://other.example/callback")
+	q.Set("client_name", "Request-supplied name")
+	_, login := f.request("GET", "/oauth/authorize?"+q.Encode(), nil, nil, 200)
+	if !strings.Contains(login, "MCP client ID") || !strings.Contains(login, ">other<") || strings.Contains(login, "Request-supplied name") {
+		t.Fatal("unnamed client must be identified by its registered ID")
+	}
+	q = f.authorization()
 	q.Set("redirect_uri", callbackURI+"/different")
 	h, _ = f.request("GET", "/oauth/authorize?"+q.Encode(), nil, nil, 400)
 	if h.Get("Location") != "" {
