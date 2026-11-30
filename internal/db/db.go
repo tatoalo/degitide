@@ -92,7 +92,7 @@ func New(path string) (*DB, error) {
 	if err := migrateAccounts(gdb); err != nil {
 		return nil, err
 	}
-	if err := gdb.AutoMigrate(&Transaction{}, &Holding{}, &Meta{}, &Admin{}, &Account{}, &SimpleFINConnection{}, &PortfolioCurrency{}, &HistoricalPosition{}, &PositionReport{}, &BrokerValuation{}, &HoldingSnapshotCurrency{}, &DayPLObservation{}); err != nil {
+	if err := gdb.AutoMigrate(&Transaction{}, &Holding{}, &Meta{}, &Admin{}, &Account{}, &MCPGrant{}, &SimpleFINConnection{}, &PortfolioCurrency{}, &HistoricalPosition{}, &PositionReport{}, &BrokerValuation{}, &HoldingSnapshotCurrency{}, &DayPLObservation{}); err != nil {
 		return nil, err
 	}
 	// Preserve the one reading available on upgrade before the next sync replaces it.

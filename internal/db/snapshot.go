@@ -72,3 +72,18 @@ func saveHoldingSnapshotCurrencies(tx *gorm.DB, accountID string, day time.Time,
 		DoUpdates: clause.AssignmentColumns([]string{"base_currency_value"}),
 	}).Create(&markers).Error
 }
+
+func (d *DB) CurrentHoldings(account Account) ([]Holding, *time.Time, error) {
+	day := account.SnapshotDate
+	if day == nil {
+		var latest Holding
+		result := d.Where("account_id = ?", account.ID).Order("snapshot_date DESC").Limit(1).Find(&latest)
+		if result.Error != nil || result.RowsAffected == 0 {
+			return []Holding{}, nil, result.Error
+		}
+		day = &latest.SnapshotDate
+	}
+	holdings := []Holding{}
+	err := d.Where("account_id = ? AND snapshot_date = ?", account.ID, *day).Order("symbol ASC, product_id ASC").Find(&holdings).Error
+	return holdings, day, err
+}

@@ -26,27 +26,14 @@ func (s *Server) handlePortfolioSnapshot(w http.ResponseWriter, r *http.Request)
 		if err := data.Where("id = ?", account.ID).First(&account).Error; err != nil {
 			return err
 		}
-		if account.SnapshotDate != nil {
-			if err := data.Where("account_id = ? AND snapshot_date = ?", account.ID, *account.SnapshotDate).
-				Order("symbol ASC").Find(&result.Holdings).Error; err != nil {
-				return err
-			}
-		} else {
-			var latest db.Holding
-			if err := data.Where("account_id = ?", account.ID).Order("snapshot_date DESC").Limit(1).Find(&latest).Error; err != nil {
-				return err
-			}
-			if !latest.SnapshotDate.IsZero() {
-				if err := data.Where("account_id = ? AND snapshot_date = ?", account.ID, latest.SnapshotDate).
-					Order("symbol ASC").Find(&result.Holdings).Error; err != nil {
-					return err
-				}
-			}
+		var err error
+		result.Holdings, _, err = data.CurrentHoldings(account)
+		if err != nil {
+			return err
 		}
 		if err := data.Where("account_id = ?", account.ID).Order("date DESC").Limit(100).Find(&result.Transactions).Error; err != nil {
 			return err
 		}
-		var err error
 		if result.History, err = data.ValueHistory(account.ID); err != nil {
 			return err
 		}

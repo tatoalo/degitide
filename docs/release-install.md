@@ -24,6 +24,10 @@ The published `latest` image tag tracks stable releases. The `main` tag follows 
 
 For an existing split installation or separate network/credential isolation, use `docker compose -f docker-compose.split.yml` for every command above. Keep your existing Compose project name and `.env`; the split service and volume names are unchanged. See [advanced deployment](docs/split-deployment.md). Switching files does not migrate data between layouts.
 
+## Cloud MCP clients
+
+Enable the optional HTTPS endpoint and share selected accounts with a cloud assistant. Follow the [MCP deployment guide](https://github.com/@OWNER@/degitide/blob/@VERSION@/docs/mcp.md).
+
 ## Automatic one-way sync into Sure
 
 The bundle includes the Compose override and [compatibility adapter instructions](integrations/sure/README.md). Follow the [versioned network and connection setup](https://github.com/@OWNER@/degitide/blob/@VERSION@/docs/usage.md#automatic-one-way-sync-into-sure).
