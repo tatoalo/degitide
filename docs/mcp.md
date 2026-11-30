@@ -70,7 +70,9 @@ When redirected to Degitide, sign in, select the accounts to share, and approve.
 | `list_transactions` | The account’s 100 most recent saved transactions |
 | `get_value_history` | Historical securities values by date and currency |
 
-Manage grants from the private dashboard host using the CLI. Revoking a grant invalidates its access and refresh tokens on the next request.
+In the private dashboard, open **Accounts → Integrations → MCP clients**. Use **Copy URL** to copy the public endpoint. Under **Account access**, each connection shows its client, shared accounts and expiry. **Revoke access** invalidates that connection’s access and refresh tokens on the next request. Other connections for the same client keep their own grants.
+
+You can also manage grants with the CLI.
 
 ```sh
 docker compose exec app degitide mcp grants

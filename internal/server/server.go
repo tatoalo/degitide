@@ -105,6 +105,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/integrations/sure", s.createSimpleFIN)
 	s.mux.HandleFunc("DELETE /api/integrations/sure/{id}", s.revokeSimpleFIN)
 
+	s.mux.HandleFunc("GET /api/integrations/mcp", s.mcpIntegration)
 	if s.options.MCP != nil {
 		s.mux.HandleFunc("GET /api/mcp/grants", s.listMCPGrants)
 		s.mux.HandleFunc("DELETE /api/mcp/grants/{id}", s.revokeMCPGrant)

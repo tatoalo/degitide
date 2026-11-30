@@ -366,23 +366,41 @@
           </button>
         </div>
         <div id="accountList"></div>
-        <div class="operations-note">
-          <div class="section-heading">
-            <div>
-              <h2>Keep Sure up to date.</h2>
-              <p>
-                Give Sure read-only access to your saved holdings. It refreshes
-                them on its own schedule, even when this page is closed.
-              </p>
+        <section class="operations-note integrations" aria-labelledby="integrationsTitle">
+          <h2 id="integrationsTitle">Integrations</h2>
+          <section id="mcpIntegration" aria-labelledby="mcpTitle">
+            <h3 id="mcpTitle"><span aria-hidden="true">🤖</span> MCP clients</h3>
+            <p id="mcpStatus" role="status">Loading MCP connections…</p>
+            <p id="mcpSetup" hidden>MCP is disabled on this server. <a href="https://github.com/tatoalo/degitide/blob/main/docs/mcp.md" target="_blank" rel="noopener noreferrer">Set up MCP access ↗</a></p>
+            <div id="mcpEnabled" hidden>
+              <label class="eyebrow" for="mcpEndpoint">MCP endpoint URL</label>
+              <div class="mcp-endpoint">
+                <input class="input" id="mcpEndpoint" readonly spellcheck="false" />
+                <button class="button" type="button" id="copyMcpEndpoint">Copy URL</button>
+              </div>
+              <h4>Account access</h4>
+              <div id="mcpGrants"></div>
+              <p id="mcpFeedback" role="status"></p>
             </div>
-            <button class="button" id="connectSureButton">Connect Sure</button>
-          </div>
-          <p class="small muted">
-            Securities only, separated by currency. Cash balances and native
-            Sure trades are not included.
-          </p>
-          <div id="sureConnections" aria-live="polite"></div>
-        </div>
+          </section>
+          <section aria-labelledby="sureIntegrationTitle">
+            <div class="section-heading">
+              <div>
+                <h3 id="sureIntegrationTitle">Keep Sure up to date.</h3>
+                <p>
+                  Give Sure read-only access to your saved holdings. It refreshes
+                  them on its own schedule, even when this page is closed.
+                </p>
+              </div>
+              <button class="button" id="connectSureButton">Connect Sure</button>
+            </div>
+            <p class="small muted">
+              Securities only, separated by currency. Cash balances and native
+              Sure trades are not included.
+            </p>
+            <div id="sureConnections" aria-live="polite"></div>
+          </section>
+        </section>
         <div class="operations-note">
           <div class="section-heading">
             <h2>Works while you’re away.</h2>

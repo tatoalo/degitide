@@ -172,7 +172,7 @@ func TestMCPDiscoveryAndConsent(t *testing.T) {
 	if !strings.Contains(issuer, f.app.URL+"/oauth/authorize") || !strings.Contains(issuer, "S256") {
 		t.Fatal(issuer)
 	}
-	for _, path := range []string{"/", "/api/accounts", "/simplefin/info", "/api/mcp/grants", "/login"} {
+	for _, path := range []string{"/", "/api/accounts", "/simplefin/info", "/api/mcp/grants", "/api/integrations/mcp", "/login"} {
 		f.request("GET", path, nil, nil, 404)
 	}
 	f.request("POST", "/mcp", nil, map[string]string{"Origin": "https://another.example"}, 403)
@@ -393,10 +393,64 @@ func TestMCPGrantSurvivesRestartAndAdminCanRevoke(t *testing.T) {
 	if resp.Code != 200 || !strings.Contains(resp.Body.String(), grant.ID) || !strings.Contains(resp.Body.String(), `"account_ids":["shared"]`) || strings.Contains(resp.Body.String(), grant.AccessHash) {
 		t.Fatal("unexpected grant list", resp.Body.String())
 	}
+	integrationPath := "/api/integrations/mcp"
+	if resp := admin("GET", integrationPath, false); resp.Code != 401 {
+		t.Fatal("portfolio token accepted by dashboard integration", resp.Code)
+	}
+	second := db.MCPGrant{
+		ID: "another-grant", ClientID: cloudID, Resource: f.app.URL + "/mcp", RedirectURI: callbackURI,
+		Accounts: "default", AccessHash: secretHash("another-token"), AccessExpiresAt: grant.AccessExpiresAt, ExpiresAt: grant.ExpiresAt,
+	}
+	if err := reopened.Create(&second).Error; err != nil {
+		t.Fatal(err)
+	}
+	readIntegration := func() map[string][]string {
+		t.Helper()
+		resp := admin("GET", integrationPath, true)
+		var integration struct {
+			Enabled  bool
+			Endpoint string
+			Grants   []struct {
+				ID         string
+				ClientName string   `json:"client_name"`
+				AccountIDs []string `json:"account_ids"`
+				Status     string
+			}
+		}
+		if resp.Code != 200 || json.Unmarshal(resp.Body.Bytes(), &integration) != nil || !integration.Enabled || integration.Endpoint != f.app.URL+"/mcp" {
+			t.Fatal("unexpected MCP endpoint", resp.Body.String())
+		}
+		if strings.Contains(resp.Body.String(), grant.RefreshHash) || strings.Contains(resp.Body.String(), grant.AccessHash) {
+			t.Fatal("integration exposed token hashes")
+		}
+		accounts := map[string][]string{}
+		for _, g := range integration.Grants {
+			if g.ClientName != "Portfolio Assistant" || g.Status != "active" {
+				t.Fatal("unexpected client details", g)
+			}
+			accounts[g.ID] = g.AccountIDs
+		}
+		return accounts
+	}
+	if scopes := readIntegration(); len(scopes) != 2 || !slices.Equal(scopes[grant.ID], []string{"shared"}) || !slices.Equal(scopes[second.ID], []string{"default"}) {
+		t.Fatal("incorrect accounts per grant", scopes)
+	}
 	if resp := admin("DELETE", path+"/"+grant.ID, true); resp.Code != 204 {
 		t.Fatal("revoke failed", resp.Code)
 	}
+	if scopes := readIntegration(); len(scopes) != 1 || !slices.Equal(scopes[second.ID], []string{"default"}) {
+		t.Fatal("revocation changed another connection", scopes)
+	}
+	f.request("GET", "/mcp", nil, map[string]string{"Authorization": "Bearer another-token"}, 405)
 	checkAccess(401)
 	form = url.Values{"grant_type": {"refresh_token"}, "refresh_token": {token.RefreshToken}, "client_id": {cloudID}, "client_secret": {cloudSecret}}
 	f.exchange(form, 400)
+
+	options := server.options
+	options.MCP = nil
+	router = New(reopened, nil, &fakeScheduler{}, options).Router()
+	resp = admin("GET", integrationPath, true)
+	if resp.Code != 200 || strings.TrimSpace(resp.Body.String()) != `{"enabled":false}` {
+		t.Fatal("disabled MCP integration", resp.Code, resp.Body.String())
+	}
 }

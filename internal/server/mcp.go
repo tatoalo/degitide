@@ -96,20 +96,50 @@ func (s *Server) registeredGrant(grant db.MCPGrant) bool {
 	return ok && client.RedirectURI == grant.RedirectURI
 }
 
-func (s *Server) listMCPGrants(w http.ResponseWriter, r *http.Request) {
+func (s *Server) mcpGrantSummaries(ctx context.Context) ([]map[string]any, error) {
 	var grants []db.MCPGrant
-	err := s.db.WithContext(r.Context()).Select("id, client_id, accounts, created_at, expires_at").
+	err := s.db.WithContext(ctx).Select("id, client_id, resource, redirect_uri, accounts, code_hash, created_at, expires_at").
 		Where("accounts <> '' AND expires_at > ?", time.Now().UTC()).
-		Order("created_at DESC").Find(&grants).Error
+		Order("created_at DESC, id").Find(&grants).Error
 	if err != nil {
-		writeError(w, 500, errors.New("connection store unavailable"))
-		return
+		return nil, errors.New("connection store unavailable")
 	}
 	rows := make([]map[string]any, 0, len(grants))
 	for _, g := range grants {
-		rows = append(rows, map[string]any{"id": g.ID, "client_id": g.ClientID, "account_ids": strings.Fields(g.Accounts), "created_at": g.CreatedAt, "expires_at": g.ExpiresAt})
+		status := "active"
+		if g.Resource != s.options.MCP.Origin+"/mcp" || !s.registeredGrant(g) {
+			status = "inactive"
+		} else if g.CodeHash != "" {
+			status = "pending"
+		}
+		rows = append(rows, map[string]any{
+			"id": g.ID, "client_id": g.ClientID, "client_name": strings.TrimSpace(s.options.MCP.Clients[g.ClientID].Name),
+			"account_ids": strings.Fields(g.Accounts), "created_at": g.CreatedAt, "expires_at": g.ExpiresAt, "status": status,
+		})
+	}
+	return rows, nil
+}
+
+func (s *Server) listMCPGrants(w http.ResponseWriter, r *http.Request) {
+	rows, err := s.mcpGrantSummaries(r.Context())
+	if err != nil {
+		writeError(w, 500, err)
+		return
 	}
 	writeJSON(w, rows)
+}
+
+func (s *Server) mcpIntegration(w http.ResponseWriter, r *http.Request) {
+	if s.options.MCP == nil {
+		writeJSON(w, map[string]bool{"enabled": false})
+		return
+	}
+	grants, err := s.mcpGrantSummaries(r.Context())
+	if err != nil {
+		writeError(w, 500, err)
+		return
+	}
+	writeJSON(w, map[string]any{"enabled": true, "endpoint": s.options.MCP.Origin + "/mcp", "grants": grants})
 }
 
 func (s *Server) revokeMCPGrant(w http.ResponseWriter, r *http.Request) {

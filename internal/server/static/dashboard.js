@@ -154,7 +154,10 @@ function showView(view) {
   renderHistory(false);
   renderSchedule(state.status || {});
   renderSimulation();
-  if (view === "accounts") loadSureConnections();
+  if (view === "accounts") {
+    loadSureConnections();
+    loadMCPIntegration();
+  }
 }
 function renderAccounts() {
   const select = $("accountSelect");
@@ -955,6 +958,7 @@ async function refreshAll() {
     state.returns = returns || [];
     showNotice("");
     renderAccounts();
+    if (state.view === "accounts") loadMCPIntegration();
     renderHoldings();
     renderTransactions();
     renderCurrencies();
@@ -1404,6 +1408,83 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden) pollStatus();
 });
 window.addEventListener("focus", () => pollStatus());
+
+let mcpLoad = 0;
+async function loadMCPIntegration() {
+  const request = ++mcpLoad;
+  try {
+    const data = await api("/api/integrations/mcp");
+    if (request !== mcpLoad) return;
+    $("mcpStatus").hidden = true;
+    $("mcpEnabled").hidden = !data.enabled;
+    $("mcpSetup").hidden = !!data.enabled;
+    if (!data.enabled) return;
+    $("mcpEndpoint").value = data.endpoint;
+    const list = $("mcpGrants");
+    list.replaceChildren(...data.grants.map(mcpGrantRow));
+    if (!data.grants.length) list.textContent = "No MCP connections have account access.";
+  } catch (error) {
+    if (request !== mcpLoad) return;
+    $("mcpEnabled").hidden = true;
+    $("mcpSetup").hidden = true;
+    $("mcpStatus").hidden = false;
+    $("mcpStatus").textContent = "Couldn’t load MCP connections. " + error.message;
+  }
+}
+
+function mcpGrantRow(grant) {
+  const row = document.createElement("article");
+  row.className = "mcp-grant";
+  const client = grant.client_name || grant.client_id;
+  const accounts = grant.account_ids.map(id => {
+    const account = state.accounts.find(a => a.id === id);
+    return account && account.name !== id ? account.name + " (" + id + ")" : id;
+  }).join(", ");
+  const status = grant.status === "active" ? "Read-only access" :
+    grant.status === "pending" ? "Awaiting client connection" : "Inactive registration";
+  const details = document.createElement("div");
+  const name = document.createElement("strong");
+  name.textContent = client;
+  const scope = document.createElement("p");
+  scope.textContent = accounts;
+  const metadata = document.createElement("small");
+  metadata.className = "muted";
+  metadata.textContent = [grant.client_name && grant.client_id, status, "Expires " + formatDate(grant.expires_at, true)].filter(Boolean).join(" · ");
+  details.append(name, scope, metadata);
+  const revoke = document.createElement("button");
+  revoke.type = "button";
+  revoke.className = "text-button";
+  revoke.textContent = "Revoke access";
+  revoke.setAttribute("aria-label", "Revoke access for " + client + " to " + accounts);
+  revoke.addEventListener("click", async () => {
+    revoke.disabled = true;
+    try {
+      await api("/api/mcp/grants/" + encodeURIComponent(grant.id), { method: "DELETE" });
+    } catch (error) {
+      if (error.status !== 404) {
+        $("mcpFeedback").textContent = error.message;
+        revoke.disabled = false;
+        return;
+      }
+    }
+    $("mcpFeedback").textContent = "Revoked this connection for " + client + ".";
+    await loadMCPIntegration();
+  });
+  row.append(details, revoke);
+  return row;
+}
+
+$("copyMcpEndpoint").addEventListener("click", async () => {
+  const input = $("mcpEndpoint");
+  try {
+    await navigator.clipboard.writeText(input.value);
+    $("mcpFeedback").textContent = "MCP endpoint copied.";
+  } catch {
+    input.focus();
+    input.select();
+    $("mcpFeedback").textContent = "Endpoint selected. Copy it with your keyboard or device menu.";
+  }
+});
 
 async function loadSureConnections() {
   const root = $("sureConnections");
