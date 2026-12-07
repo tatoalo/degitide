@@ -19,6 +19,8 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
+import urllib.error
 import urllib.request
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -43,6 +45,9 @@ FUNDS = [
 # Factsheet columns, in order, and the periods the dashboard annualizes.
 VANGUARD_COLUMNS = ["1 month", "Quarter", "Year to date", "1 year", "3 years", "5 years", "10 years", "Since inception"]
 PERIOD_YEARS = {"1 year": 1, "3 years": 3, "5 years": 5, "10 years": 10}
+FETCH_ATTEMPTS = 4
+FETCH_BACKOFF_SECONDS = 5
+RETRYABLE_STATUS = frozenset({429, 500, 502, 503, 504})
 
 
 class FactsheetError(RuntimeError):
@@ -50,9 +55,19 @@ class FactsheetError(RuntimeError):
 
 
 def fetch(url: str) -> bytes:
-    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(request, timeout=60) as response:
-        return response.read()
+    for attempt in range(FETCH_ATTEMPTS):
+        try:
+            request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+            with urllib.request.urlopen(request, timeout=60) as response:
+                return response.read()
+        except urllib.error.HTTPError as exc:
+            if exc.code not in RETRYABLE_STATUS or attempt == FETCH_ATTEMPTS - 1:
+                raise
+        except urllib.error.URLError:
+            if attempt == FETCH_ATTEMPTS - 1:
+                raise
+        time.sleep(FETCH_BACKOFF_SECONDS * 2**attempt)
+    raise RuntimeError(f"no response from {url}")
 
 
 def pdf_text(data: bytes) -> str:

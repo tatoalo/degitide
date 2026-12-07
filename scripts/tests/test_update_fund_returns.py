@@ -1,7 +1,9 @@
 import importlib.util
 import unittest
+import urllib.error
 from datetime import date
 from pathlib import Path
+from unittest import mock
 
 SCRIPT = Path(__file__).resolve().parent.parent / "update-fund-returns.py"
 spec = importlib.util.spec_from_file_location("update_fund_returns", SCRIPT)
@@ -55,6 +57,50 @@ class VanguardFactsheetTest(unittest.TestCase):
         text = updater.render([{"symbols": ["X"], "name": "Fund"}])
         self.assertIn("const fundReturnReferences = [", text)
         self.assertIn("module.exports = { fundReturnReferences }", text)
+
+
+class FetchTest(unittest.TestCase):
+    def test_retries_transient_upstream_errors(self):
+        with mock.patch.object(
+            updater.urllib.request, "urlopen", side_effect=[http_error(503), response(b"%PDF")]
+        ), mock.patch.object(updater.time, "sleep") as sleep:
+            self.assertEqual(updater.fetch("https://example.test/fund"), b"%PDF")
+        sleep.assert_called_once()
+
+    def test_retries_network_errors(self):
+        with mock.patch.object(
+            updater.urllib.request, "urlopen",
+            side_effect=[urllib.error.URLError("timed out"), response(b"%PDF")],
+        ), mock.patch.object(updater.time, "sleep"):
+            self.assertEqual(updater.fetch("https://example.test/fund"), b"%PDF")
+
+    def test_gives_up_when_transient_errors_persist(self):
+        with mock.patch.object(
+            updater.urllib.request, "urlopen", side_effect=http_error(503)
+        ) as urlopen, mock.patch.object(updater.time, "sleep"):
+            with self.assertRaises(urllib.error.HTTPError):
+                updater.fetch("https://example.test/fund")
+        self.assertEqual(urlopen.call_count, updater.FETCH_ATTEMPTS)
+
+    def test_does_not_retry_permanent_errors(self):
+        with mock.patch.object(
+            updater.urllib.request, "urlopen", side_effect=http_error(404)
+        ) as urlopen, mock.patch.object(updater.time, "sleep") as sleep:
+            with self.assertRaises(urllib.error.HTTPError):
+                updater.fetch("https://example.test/missing.pdf")
+        self.assertEqual(urlopen.call_count, 1)
+        sleep.assert_not_called()
+
+
+def http_error(code: int) -> urllib.error.HTTPError:
+    return urllib.error.HTTPError("https://example.test/fund", code, "error", {}, None)
+
+
+def response(body: bytes) -> mock.MagicMock:
+    handle = mock.MagicMock()
+    handle.read.return_value = body
+    handle.__enter__.return_value = handle
+    return handle
 
 
 if __name__ == "__main__":
