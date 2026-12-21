@@ -310,8 +310,12 @@ progress {
   gap: 30px 34px;
 }
 .history-panel {
+  container-type: inline-size;
   padding-right: 32px;
   border-right: 1px solid var(--line);
+}
+.history-panel:has(#periodResult.loss) {
+  --value-line: var(--danger);
 }
 .history-panel,
 .holdings-panel {
@@ -322,6 +326,64 @@ progress {
 }
 .portfolio-value .cents {
   font-size: 0.72em;
+}
+.period-breakdown {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 10px;
+  padding: 12px 14px;
+  margin: 0 0 9px;
+  background: color-mix(in srgb, var(--line) 32%, var(--paper));
+}
+.period-breakdown dt {
+  color: var(--muted);
+  font-size: 10px;
+  margin-bottom: 5px;
+}
+.period-breakdown dd {
+  margin: 0;
+  font-size: 15px;
+  line-height: 20px;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+.period-breakdown > div:last-child {
+  padding-left: 17px;
+  border-left: 1px solid var(--line);
+}
+#periodResult {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 9px;
+  font-size: 18px;
+  letter-spacing: normal;
+}
+#periodReturn {
+  padding: 3px 6px;
+  font-size: 12px;
+  line-height: 14px;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+@container (max-width: 490px) {
+  .period-breakdown {
+    grid-template-columns: 1fr 1fr;
+    padding: 11px;
+  }
+  .period-breakdown > div:last-child {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 5px;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    padding: 9px 0 0;
+  }
+  #periodLabel {
+    margin-bottom: 0;
+  }
 }
 .performance-summary:not(.broker-summary) {
   gap: 18px 28px;

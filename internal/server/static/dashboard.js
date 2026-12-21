@@ -414,13 +414,11 @@ function drawChart(target, points, baseline, xLabel) {
     });
   }
   if (baseline) line(baseline, "#80958d", true);
-  line(
-    points.map((p) => p.value),
-    "var(--accent)",
-  );
+  const valueColor = "var(--value-line, var(--accent))";
+  line(points.map((p) => p.value), valueColor);
   if (points.length <= 12) {
     for (const p of points)
-      el("circle", { cx: x(p.x), cy: y(p.value), r: 3, fill: "var(--accent)" });
+      el("circle", { cx: x(p.x), cy: y(p.value), r: 3, fill: valueColor });
   }
   el(
     "text",
@@ -442,14 +440,14 @@ function drawChart(target, points, baseline, xLabel) {
   const guide = el("line", {
     y1: top,
     y2: height - bottom,
-    stroke: "var(--accent)",
+    stroke: valueColor,
     "stroke-opacity": 0.4,
     "stroke-dasharray": "3 4",
     visibility: "hidden",
   });
   const marker = el("circle", {
     r: 5,
-    fill: "var(--accent)",
+    fill: valueColor,
     stroke: "var(--surface)",
     "stroke-width": 2,
     visibility: "hidden",
@@ -637,25 +635,54 @@ function renderBrokerValuation() {
     formatMoney(valuation.reconciliation_difference, valuation.base_currency);
 }
 
+function renderPeriodPerformance(points) {
+  const visible = state.range !== "ALL" && points.length > 0;
+  const first = points[0], last = points.at(-1);
+  const comparable = visible && points.length > 1;
+  const profit = comparable && Number.isFinite(first.profit) && Number.isFinite(last.profit)
+    ? last.profit - first.profit : null;
+  $("periodPerformance").hidden = !visible;
+  $("periodResult").className = moneyDirection(profit);
+  $("periodNote").hidden = profit == null;
+  if (!visible) return;
+
+  $("periodBreakdown").hidden = !comparable;
+  $("periodMessage").hidden = profit != null;
+  if (profit == null) {
+    $("periodMessage").textContent = comparable
+      ? "Trading P&L is unavailable without a cost basis at both ends of this period."
+      : state.range + " trading P&L needs two recorded values.";
+  }
+  if (!comparable) return;
+
+  const purchases = Number.isFinite(first.invested) && Number.isFinite(last.invested)
+    ? last.invested - first.invested : null;
+  $("periodChange").textContent = formatProfit(last.value - first.value, selectedCurrency);
+  $("periodPurchases").textContent = formatProfit(purchases, selectedCurrency);
+  $("periodLabel").textContent = state.range + " trading P&L";
+  $("periodProfit").textContent = formatProfit(profit, selectedCurrency);
+  $("periodReturn").hidden = profit == null || !Number.isFinite(first.returnPct);
+  if (!$("periodReturn").hidden) {
+    $("periodReturn").textContent = new Intl.NumberFormat(undefined, {
+      style: "percent", signDisplay: "exceptZero", minimumFractionDigits: 2,
+    }).format(first.returnPct / 100);
+  }
+}
+
 function renderHistory(resetSimulation = true) {
   selectedCurrency = $("chartCurrency").value;
-  let points = state.history
+  const all = state.history
     .filter((p) => p.currency === selectedCurrency)
     .map((p) => ({
       x: Date.parse(p.date.slice(0, 10)),
       value: Number(p.value),
       invested: Number.isFinite(p.net_invested) ? p.net_invested : null,
       profit: Number.isFinite(p.profit_loss) ? p.profit_loss : null,
+      returnPct: p.return_to_latest_pct,
     }))
     .filter((p) => Number.isFinite(p.x) && Number.isFinite(p.value));
-  const all = points;
-  const newest = points.at(-1)?.x;
-  if (newest && state.range !== "ALL") {
-    const months = { "1M": 1, "3M": 3, "1Y": 12 }[state.range] || 3;
-    const start = new Date(newest);
-    start.setUTCMonth(start.getUTCMonth() - months);
-    points = points.filter((p) => p.x >= start.getTime());
-  }
+  const points = historyRange(all, state.range);
+  renderPeriodPerformance(points);
   // Reconstructed history spans years, so show the year once it matters.
   const longRange =
     points.length > 1 && points.at(-1).x - points[0].x > 300 * 86400000;

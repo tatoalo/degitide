@@ -23,6 +23,18 @@ function projectPortfolio(initial, monthly, annual, years) {
 }
 if (typeof module !== "undefined") module.exports = {projectPortfolio, roundedMoney, moneyDirection};
 
+function historyRange(points, range) {
+  const months = {"1M": 1, "3M": 3, "1Y": 12}[range];
+  if (!months || !points.length) return points;
+  const start = new Date(points.at(-1).x);
+  const day = start.getUTCDate();
+  // Clamp to the last day of a shorter month instead of rolling into the next.
+  start.setUTCMonth(start.getUTCMonth() - months + 1, 0);
+  start.setUTCDate(Math.min(day, start.getUTCDate()));
+  return points.filter(p => p.x >= start.getTime());
+}
+if (typeof module !== "undefined") module.exports.historyRange = historyRange;
+
 // Dated issuer snapshots, not live quotes, generated weekly into
 // fund-returns.js by scripts/update-fund-returns.py. Keep their as-of dates visible.
 function fundReferences() {
