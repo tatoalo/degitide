@@ -1,6 +1,9 @@
+import http.client
 import importlib.util
+import io
 import unittest
 import urllib.error
+from contextlib import redirect_stderr
 from datetime import date
 from pathlib import Path
 from unittest import mock
@@ -74,6 +77,32 @@ class FetchTest(unittest.TestCase):
         ), mock.patch.object(updater.time, "sleep"):
             self.assertEqual(updater.fetch("https://example.test/fund"), b"%PDF")
 
+    def test_retries_read_timeouts(self):
+        with mock.patch.object(
+            updater.urllib.request, "urlopen",
+            side_effect=[timed_out_response(), response(b"%PDF")],
+        ), mock.patch.object(updater.time, "sleep") as sleep:
+            self.assertEqual(updater.fetch("https://example.test/fund"), b"%PDF")
+        sleep.assert_called_once()
+
+    def test_retries_truncated_reads(self):
+        with mock.patch.object(
+            updater.urllib.request, "urlopen",
+            side_effect=[truncated_response(), response(b"%PDF")],
+        ), mock.patch.object(updater.time, "sleep") as sleep:
+            self.assertEqual(updater.fetch("https://example.test/fund"), b"%PDF")
+        sleep.assert_called_once()
+
+    def test_gives_up_when_read_timeouts_persist(self):
+        with mock.patch.object(
+            updater.urllib.request, "urlopen",
+            side_effect=[timed_out_response() for _ in range(updater.FETCH_ATTEMPTS)],
+        ) as urlopen, mock.patch.object(updater.time, "sleep"), redirect_stderr(io.StringIO()) as err:
+            with self.assertRaises(TimeoutError):
+                updater.fetch("https://example.test/fund")
+        self.assertEqual(urlopen.call_count, updater.FETCH_ATTEMPTS)
+        self.assertIn("https://example.test/fund failed (The read operation timed out)", err.getvalue())
+
     def test_gives_up_when_transient_errors_persist(self):
         with mock.patch.object(
             updater.urllib.request, "urlopen", side_effect=http_error(503)
@@ -100,6 +129,18 @@ def response(body: bytes) -> mock.MagicMock:
     handle = mock.MagicMock()
     handle.read.return_value = body
     handle.__enter__.return_value = handle
+    return handle
+
+
+def timed_out_response() -> mock.MagicMock:
+    handle = response(b"")
+    handle.read.side_effect = TimeoutError("The read operation timed out")
+    return handle
+
+
+def truncated_response() -> mock.MagicMock:
+    handle = response(b"")
+    handle.read.side_effect = http.client.IncompleteRead(b"%PDF")
     return handle
 
 

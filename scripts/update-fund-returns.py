@@ -13,6 +13,7 @@ runs this: it keeps no internet access of its own.
 from __future__ import annotations
 
 import csv
+import http.client
 import io
 import json
 import re
@@ -47,6 +48,7 @@ VANGUARD_COLUMNS = ["1 month", "Quarter", "Year to date", "1 year", "3 years", "
 PERIOD_YEARS = {"1 year": 1, "3 years": 3, "5 years": 5, "10 years": 10}
 FETCH_ATTEMPTS = 4
 FETCH_BACKOFF_SECONDS = 5
+FETCH_TIMEOUT_SECONDS = 60
 RETRYABLE_STATUS = frozenset({429, 500, 502, 503, 504})
 
 
@@ -56,17 +58,27 @@ class FactsheetError(RuntimeError):
 
 def fetch(url: str) -> bytes:
     for attempt in range(FETCH_ATTEMPTS):
+        last = attempt == FETCH_ATTEMPTS - 1
         try:
             request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-            with urllib.request.urlopen(request, timeout=60) as response:
+            with urllib.request.urlopen(request, timeout=FETCH_TIMEOUT_SECONDS) as response:
                 return response.read()
         except urllib.error.HTTPError as exc:
-            if exc.code not in RETRYABLE_STATUS or attempt == FETCH_ATTEMPTS - 1:
+            if exc.code not in RETRYABLE_STATUS or last:
+                if last and exc.code in RETRYABLE_STATUS:
+                    print(f"update-fund-returns: {url} failed (HTTP {exc.code})", file=sys.stderr)
                 raise
-        except urllib.error.URLError:
-            if attempt == FETCH_ATTEMPTS - 1:
+            reason = f"HTTP {exc.code}"
+        except (OSError, http.client.HTTPException) as exc:
+            # URLError wraps connect failures, while response.read() raises bare
+            # timeouts, resets and truncated reads; retry all of them.
+            if last:
+                print(f"update-fund-returns: {url} failed ({exc})", file=sys.stderr)
                 raise
-        time.sleep(FETCH_BACKOFF_SECONDS * 2**attempt)
+            reason = str(exc) or type(exc).__name__
+        delay = FETCH_BACKOFF_SECONDS * 2**attempt
+        print(f"update-fund-returns: {url} failed ({reason}); retrying in {delay}s", file=sys.stderr)
+        time.sleep(delay)
     raise RuntimeError(f"no response from {url}")
 
 
