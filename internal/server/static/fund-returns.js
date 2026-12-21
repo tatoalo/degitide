@@ -13,45 +13,45 @@ const fundReturnReferences = [
     "issuer": "Vanguard",
     "isin": "IE00BK5BQT80",
     "currency": "USD",
-    "asOf": "2026-10-31",
+    "asOf": "2026-11-30",
     "inception": "2019-07-23",
     "annualized": [
       {
         "period": "1 year",
-        "value": 12.29,
+        "value": 8.83,
         "years": 1,
-        "fxStart": 1.1554,
-        "fxDate": "2025-10-31",
+        "fxStart": 1.1566,
+        "fxDate": "2025-11-28",
         "fxSource": "https://data.ecb.europa.eu/data/datasets/EXR/EXR.D.USD.EUR.SP00.A"
       },
       {
         "period": "3 years",
-        "value": 22.19,
+        "value": 17.45,
         "years": 3,
-        "fxStart": 1.0619,
-        "fxDate": "2023-10-31",
+        "fxStart": 1.0931,
+        "fxDate": "2023-11-30",
         "fxSource": "https://data.ecb.europa.eu/data/datasets/EXR/EXR.D.USD.EUR.SP00.A"
       },
       {
         "period": "5 years",
-        "value": 10.1,
+        "value": 9.99,
         "years": 5,
-        "fxStart": 1.1645,
-        "fxDate": "2021-10-29",
+        "fxStart": 1.1363,
+        "fxDate": "2021-11-30",
         "fxSource": "https://data.ecb.europa.eu/data/datasets/EXR/EXR.D.USD.EUR.SP00.A"
       },
       {
         "period": "Since inception",
-        "value": 12.5,
-        "years": 7.27447,
+        "value": 11.88,
+        "years": 7.356605,
         "fxStart": 1.1173,
         "fxDate": "2019-07-23",
         "fxSource": "https://data.ecb.europa.eu/data/datasets/EXR/EXR.D.USD.EUR.SP00.A"
       }
     ],
     "source": "https://fund-docs.vanguard.com/FTSE_All-World_UCITS_ETF_USD_Accumulating_9679_EU_INT_UK_EN.pdf",
-    "fxEnd": 1.1172,
-    "fxEndDate": "2026-10-30",
+    "fxEnd": 1.0894,
+    "fxEndDate": "2026-11-30",
     "fxEndSource": "https://data.ecb.europa.eu/data/datasets/EXR/EXR.D.USD.EUR.SP00.A"
   }
 ];
