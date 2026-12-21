@@ -109,6 +109,70 @@ async def exercise(browser, width):
     await expect(page.locator("#holdingsBody")).to_contain_text("Quote · 16 Nov 2026, 16:05")
     await expect(page.locator("#holdingsBody")).to_contain_text("US$20.25")
     await screenshot("quoted")
+
+    period = page.locator("#periodPerformance")
+    value_line = page.locator('#historyChart path[stroke-dasharray="none"]')
+    invested_line = page.locator('#historyChart path[stroke-dasharray="5 5"]')
+    swatch = page.locator(".chart-legend i:not(.invested)")
+    red, green, muted = "rgb(155, 69, 51)", "rgb(77, 112, 27)", "rgb(128, 149, 141)"
+    await expect(period).to_be_hidden()
+    await page.locator('[data-range="1M"]').click()
+    await expect(period).to_contain_text("needs two recorded values")
+    snapshot["history"] = [
+        {"date": "2025-11-16", "currency": "EUR", "value": 700, "net_invested": None, "profit_loss": None},
+        {"date": "2026-08-16", "currency": "EUR", "value": 800, "net_invested": 750, "profit_loss": 50, "return_to_latest_pct": 12.5},
+        {"date": "2026-10-16", "currency": "EUR", "value": 950, "net_invested": 750, "profit_loss": 200, "return_to_latest_pct": -5.26316},
+        {"date": "2026-10-16", "currency": "USD", "value": 0, "net_invested": 0, "profit_loss": 0},
+        {"date": "2026-11-16", "currency": "EUR", "value": 1050, "net_invested": 900, "profit_loss": 150},
+        {"date": "2026-11-16", "currency": "USD", "value": 100, "net_invested": 100, "profit_loss": 0},
+    ]
+    await page.locator("#refreshButton").click()
+    # Holdings rose €100, but the €150 purchase means the period lost €50.
+    await expect(page.locator("#periodChange")).to_have_text("+€100.00")
+    await expect(page.locator("#periodPurchases")).to_have_text("+€150.00")
+    await expect(page.locator("#periodProfit")).to_have_text("-€50.00")
+    await expect(page.locator("#periodReturn")).to_have_text("-5.26%")
+    await expect(page.locator("#periodResult")).to_have_class("loss")
+    await expect(page.locator("#periodLabel")).to_have_text("1M trading P&L")
+    await expect(value_line).to_have_css("stroke", red)
+    await expect(swatch).to_have_css("border-top-color", red)
+    await expect(page.locator('#historyChart circle[r="3"]').first).to_have_css("fill", red)
+    await expect(page.locator('#historyChart circle[r="5"]')).to_have_css("fill", red)
+    await expect(invested_line).to_have_css("stroke", muted)
+    await expect(page.locator("#investedLegend i")).to_have_css("border-top-color", muted)
+    await expect(page.locator("#profitLoss")).to_have_text("+€150.00")
+    await screenshot("period-loss")
+    await page.locator('[data-range="3M"]').click()
+    await expect(value_line).to_have_css("stroke", green)
+    await expect(swatch).to_have_css("border-top-color", green)
+    await expect(page.locator("#periodChange")).to_have_text("+€250.00")
+    await expect(page.locator("#periodProfit")).to_have_text("+€100.00")
+    await expect(page.locator("#periodReturn")).to_have_text("+12.50%")
+    await expect(page.locator("#periodResult")).to_have_class("gain")
+    await expect(page.locator("#netInvested")).to_have_text("€900.00")
+    await screenshot("period-gain")
+    await page.locator("#chartCurrency").select_option("USD")
+    await expect(page.locator("#periodProfit")).to_have_text("US$0.00")
+    await expect(page.locator("#periodResult")).to_have_class("neutral")
+    await expect(page.locator("#periodReturn")).to_be_hidden()
+    await expect(value_line).to_have_css("stroke", green)
+    await page.locator("#chartCurrency").select_option("EUR")
+    await page.locator('[data-range="1Y"]').click()
+    await expect(period).to_contain_text("unavailable")
+    await expect(page.locator("#periodChange")).to_have_text("+€350.00")
+    await expect(page.locator("#periodPurchases")).to_have_text("—")
+    await expect(page.locator("#periodProfit")).to_have_text("—")
+    await expect(value_line).to_have_css("stroke", green)
+    await expect(page.locator("#profitLoss")).to_have_text("+€150.00")
+    await page.locator('[data-range="1M"]').click()
+    await expect(value_line).to_have_css("stroke", red)
+    await page.locator('[data-range="ALL"]').click()
+    await expect(period).to_be_hidden()
+    await expect(value_line).to_have_css("stroke", green)
+    await expect(swatch).to_have_css("border-top-color", green)
+    await expect(page.locator("#periodNote")).to_be_hidden()
+    snapshot["history"] = deepcopy(SNAPSHOT["history"])
+
     # Reproduce the reported overnight floating-point residue, then a real loss.
     for value, text, direction in ((-1e-12, "€0.00", "neutral"), (-0.0049, "€0.00", "neutral"), (-0.005, "-€0.01", "loss")):
         snapshot["valuation"]["day_pl"] = value

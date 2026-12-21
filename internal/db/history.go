@@ -62,6 +62,7 @@ type ValuePoint struct {
 	Source            string   `json:"source"`
 	NetInvested       *float64 `json:"net_invested"`
 	ProfitLoss        *float64 `json:"profit_loss"`
+	ReturnToLatestPct *float64 `json:"return_to_latest_pct,omitempty"`
 	baseCurrencyValue bool
 	converted         bool
 }

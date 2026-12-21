@@ -315,6 +315,21 @@ costs cannot be matched to converted portfolio values. Changing the displayed
 period never resets the cumulative investment basis. Historical market values
 still come from DEGIRO reports and snapshots, never transaction prices.
 
+Select **1M**, **3M** or **1Y** to see the change in holdings value, net
+purchases and trading P&L above the chart. The period runs from the first to
+the last plotted day in the selected currency, which can span less than the
+requested period. Period P&L is the value change minus net purchases. It needs
+valid trading P&L at both ends. The portfolio line turns red for a period loss,
+even if purchases increased the holdings value. **All** keeps the original
+green line and hides the breakdown.
+
+The percentage estimates the return on the securities using
+[Modified Dietz](https://www.gipsstandards.org/standards/gips-standards-for-firms/gips-standards-handbook-for-firms/).
+It divides the period P&L by the opening holdings value plus net purchases
+weighted by the fraction of the period remaining after each trade day. This
+treats trades as end-of-day flows and excludes cash, dividends, fees and taxes.
+The dashboard omits the percentage when weighted capital is zero or negative.
+
 Hover or touch anywhere in the plot to inspect the nearest date, exact value,
 net invested and trading P&L. Keyboard users can focus the chart and use Left,
 Right, Home and End to inspect points, or Escape to dismiss. The simulator has

@@ -181,6 +181,26 @@
               ><button data-range="ALL" aria-pressed="true">All</button>
             </div>
           </div>
+          <div id="periodPerformance" role="status" hidden>
+            <dl class="period-breakdown" id="periodBreakdown">
+              <div>
+                <dt>Value change</dt>
+                <dd id="periodChange"></dd>
+              </div>
+              <div>
+                <dt>Net purchases</dt>
+                <dd id="periodPurchases"></dd>
+              </div>
+              <div>
+                <dt id="periodLabel"></dt>
+                <dd id="periodResult">
+                  <span id="periodProfit"></span>
+                  <span id="periodReturn"></span>
+                </dd>
+              </div>
+            </dl>
+            <p id="periodMessage" class="small muted" hidden></p>
+          </div>
           <div id="historyChart" class="chart"></div>
           <div class="chart-legend" aria-label="Chart series">
             <span><i aria-hidden="true"></i>Portfolio value</span>
@@ -195,6 +215,11 @@
             and taxes. Excludes cash and dividends. It is unavailable when
             historical currency conversion is missing. Transfers or missing
             trades can distort P&amp;L.
+            <span id="periodNote" hidden>
+              Period P&amp;L is the change in trading P&amp;L between the dates
+              shown. The estimated return weights purchases and sales by the
+              days remaining in the period.
+            </span>
           </p>
         </section>
         <div

@@ -1232,7 +1232,7 @@ progress::-moz-progress-bar {
 }
 .chart-legend i {
   width: 18px;
-  border-top: 2px solid var(--accent);
+  border-top: 2px solid var(--value-line, var(--accent));
 }
 .chart-legend .invested {
   border-color: #80958d;

@@ -2,6 +2,17 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {projectPortfolio} = require('../../internal/server/static/portfolio.js');
 const {roundedMoney, moneyDirection} = require('../../internal/server/static/portfolio.js');
+const {historyRange} = require('../../internal/server/static/portfolio.js');
+test('history ranges use the latest recorded day and clamp short months', () => {
+ const points = ['2023-02-28','2023-03-30','2023-03-31','2023-12-31','2024-02-28','2024-02-29','2024-03-31']
+  .map(date => ({x: Date.parse(date)}));
+ assert.deepEqual(historyRange(points, '1M'), points.slice(5));
+ assert.deepEqual(historyRange(points, '3M'), points.slice(3));
+ assert.deepEqual(historyRange(points, '1Y'), points.slice(2));
+ assert.deepEqual(historyRange(points.slice(0, -1), '1Y'), points.slice(0, -1));
+ assert.deepEqual(historyRange(points, 'ALL'), points);
+ assert.deepEqual(historyRange([], '1M'), []);
+});
 test('P&L direction matches displayed cents including negative zero and missing values', () => {
  for (const value of [-0, -1e-12, -0.0049, 0.0049]) {
   assert.equal(roundedMoney(value), 0);
