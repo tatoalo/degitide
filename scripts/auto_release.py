@@ -95,7 +95,8 @@ def release(sha):
         return
     message = command("git", "log", "-1", "--format=%B")
     if "[skip release]" in message.lower():
-        print("Skipping release as requested by [skip release].")
+        print("Publishing only development images as requested by [skip release].")
+        command("gh", "workflow", "run", WORKFLOW, "--ref", "main", "-f", f"expected_sha={sha}")
         return
 
     tag = latest_stable_tag(command("git", "tag", "--list").splitlines())

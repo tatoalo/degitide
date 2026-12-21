@@ -38,6 +38,7 @@ class ReleaseTests(unittest.TestCase):
         self.sha = self.git('rev-parse', 'HEAD')
         self.main = self.sha
         self.created = []
+        self.dispatches = []
         self.start_patch('command', side_effect=self.command)
         self.start_patch('api', side_effect=self.api)
         self.publish = self.start_patch('ensure_published')
@@ -52,6 +53,9 @@ class ReleaseTests(unittest.TestCase):
                             '-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false', *args)
 
     def command(self, *args):
+        if args[0] == 'gh':
+            self.dispatches.append(args)
+            return ''
         return subprocess.check_output(args, cwd=self.cwd, text=True, stderr=subprocess.PIPE).strip()
 
     def api(self, path, **fields):
@@ -67,6 +71,7 @@ class ReleaseTests(unittest.TestCase):
         self.publish.assert_has_calls([call('v0.1.4', self.previous), call('v0.1.5', self.sha)])
         module.release(self.sha)
         self.assertEqual(len(self.created), 1)
+        self.assertEqual(self.dispatches, [])
 
     def test_retry_after_dispatch_failure_reuses_reserved_tag(self):
         self.publish.side_effect = [None, RuntimeError('Dispatch unavailable')]
@@ -83,10 +88,13 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(self.created, [])
         self.publish.assert_not_called()
 
-    def test_skip_release_marker_does_not_create_tag(self):
+    def test_skip_release_marker_only_dispatches_a_development_build(self):
         self.git('commit', '--amend', '--allow-empty', '-qm', 'Configure automation [skip release]')
         self.sha = self.main = self.git('rev-parse', 'HEAD')
         module.release(self.sha)
+        self.assertEqual(self.dispatches, [
+            ('gh', 'workflow', 'run', module.WORKFLOW, '--ref', 'main', '-f', f'expected_sha={self.sha}')
+        ])
         self.assertEqual(self.created, [])
         self.publish.assert_not_called()
 

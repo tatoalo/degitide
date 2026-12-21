@@ -2,12 +2,16 @@ name: Publish images
 
 on:
   pull_request:
+  # Automatic release dispatches the tag after CI, so a main push would build twice.
   push:
-    branches:
-      - main
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Only build if the selected ref matches this commit
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -23,7 +27,7 @@ env:
 
 jobs:
   publish:
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && (!inputs.expected_sha || inputs.expected_sha == github.sha)
     name: ${{ matrix.image }}
     runs-on: ubuntu-latest
     strategy:
@@ -61,13 +65,17 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Resolve readable build version
+      - name: Resolve build version and main tag
         id: version
         env:
           RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
         run: |
           version="${RELEASE_TAG:-$(python3 scripts/build_version.py)}"
           echo "value=$version" >> "$GITHUB_OUTPUT"
+          if [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] &&
+             [[ "$(git rev-parse HEAD)" == "$(git rev-parse refs/remotes/origin/main)" ]]; then
+            echo "tag_main=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Bundle in-app release notes
         env:
@@ -92,11 +100,10 @@ jobs:
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.REGISTRY }}/${{ github.repository_owner }}/degitide/${{ matrix.package }}
-          # Only stable semver tags promote latest; main remains a rolling build.
-          # metadata-action excludes prereleases from its automatic latest tag.
           flavor: latest=auto
           tags: |
             type=ref,event=branch
+            type=raw,value=main,enable=${{ steps.version.outputs.tag_main == 'true' }}
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=sha,prefix=sha-
