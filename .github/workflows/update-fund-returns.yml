@@ -62,4 +62,4 @@ jobs:
           git push origin HEAD:main
           # Pushes made with GITHUB_TOKEN do not trigger push workflows, but a
           # dispatch does, so rebuild the images explicitly.
-          gh workflow run publish-images.yml --ref main
+          gh workflow run publish-images.yml --ref main -f expected_sha="$(git rev-parse HEAD)"

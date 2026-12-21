@@ -285,7 +285,12 @@ docker compose config --quiet
 
 The policy tests include allowed read/report requests, login-mode gating, exact-host validation, path traversal, malformed queries/bodies, tunnel and protocol-upgrade denial, and known order mutations.
 
-The `CI` workflow runs Go formatting/tests/vet, Python compilation and tests, shell/Compose validation, and the website build/tests on pull requests and `main`. The read-only `Container builds` workflow separately proves that every Docker target builds before allowing a merge. `Publish images` has the write permission and runs only from trusted `main`, version-tag, or manually dispatched events.
+Pull requests run `CI`, read-only container builds and release package checks.
+After CI passes on `main`, `Automatic release` creates the next patch tag and
+dispatches `Publish images` for that tag. Each image is built once. A stable
+release at the tip of `main` publishes the same image under `main`, `latest`,
+the version tags and the commit SHA tag. Commits marked `[skip release]` and
+weekly fund updates publish development images without cutting a release.
 
 ### Portfolio charts
 
