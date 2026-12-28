@@ -17,3 +17,6 @@ __pycache__/
 *.db
 .env.*
 !.env.ghcr.example
+
+/tests/tear/node_modules/
+/tests/tear/.tear-failures/

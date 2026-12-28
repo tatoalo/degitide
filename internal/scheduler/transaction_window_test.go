@@ -45,6 +45,13 @@ func TestLegacyBackfillMarkerForcesOneVerifiedFullImport(t *testing.T) {
 	if err != nil || backfill || !start.Equal(want) {
 		t.Fatalf("verified import did not resume incrementally: %v, %v, %v", start, backfill, err)
 	}
+	for _, invalid := range []string{"", "bad checkpoint", now.Add(time.Hour).Format(time.RFC3339)} {
+		account.LastPull = invalid
+		start, backfill, err = scheduler.transactionWindowStart(account, now)
+		if err != nil || !backfill || !start.Equal(transactionHistoryStart) {
+			t.Fatalf("unsafe resume for %q: %v, %v, %v", invalid, start, backfill, err)
+		}
+	}
 	// Another account still needs its own verified full import.
 	start, backfill, err = scheduler.transactionWindowStart(db.Account{ID: "savings"}, now)
 	if err != nil || !backfill || !start.Equal(transactionHistoryStart) {

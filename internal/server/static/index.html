@@ -2,8 +2,15 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <title>degitide · your portfolio</title>
+    <meta name="theme-color" content="#1a1c16" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Degitide" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
+    <script src="/install.js" defer></script>
     <link rel="icon" href="/brand.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/base.css" />
     <link rel="stylesheet" href="/dashboard.css" />
@@ -16,17 +23,36 @@
     <header class="app-header">
       <a class="brand" href="/"><img src="/brand.svg" alt="" />degitide</a>
       <nav aria-label="Workspace" id="appNav">
-        <button data-view="overview" aria-current="page">Overview</button
-        ><button data-view="holdings">Holdings</button
-        ><button data-view="transactions">Transactions</button
-        ><button data-view="simulator">Simulator</button
-        ><button data-view="accounts">Accounts</button>
+        <button data-view="overview" aria-current="page">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v10H3zM14 3h7v6h-7zM3 17h7v4H3zM14 13h7v8h-7z"/></svg>
+          Overview
+        </button>
+        <button data-view="holdings">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3a9 9 0 1 0 11 11H10zM14 3v7h7a9 9 0 0 0-7-7z"/></svg>
+          Holdings
+        </button>
+        <button data-view="transactions">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h17l-4-4M21 17H4l4 4"/></svg>
+          Transactions
+        </button>
+        <button data-view="simulator">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18l6-7 4 3 8-10M14 4h7v7"/></svg>
+          Simulator
+        </button>
+        <button data-view="accounts">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-5h4a6 6 0 0 1 6 5v2"/></svg>
+          Accounts
+        </button>
       </nav>
       <form action="/logout" method="post">
+        <button class="text-button" type="button" id="installButton" hidden>Install app</button>
         <button class="text-button" type="submit">Sign out</button>
       </form>
     </header>
     <main class="workspace">
+      <p class="notice" role="status" id="offlineNotice" hidden>
+        You’re offline. Figures may be out of date. We’ll refresh when you reconnect.
+      </p>
       <div class="workspace-toolbar">
         <label class="account-select"
           ><span class="eyebrow">Account</span
@@ -459,6 +485,13 @@
         </div>
       </footer>
     </main>
+    <dialog id="installDialog" aria-labelledby="installTitle">
+      <div class="dialog-head">
+        <h2 id="installTitle">Install Degitide</h2>
+        <button type="button" class="close" data-close="installDialog" aria-label="Close install instructions">×</button>
+      </div>
+      <p class="dialog-copy">Open this page in Safari, tap Share, then choose Add to Home Screen. If you see Open as Web App, turn it on. Tap Add.</p>
+    </dialog>
     <dialog id="changelogDialog" aria-labelledby="changelogTitle">
       <div class="dialog-head">
         <div>

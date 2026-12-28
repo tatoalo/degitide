@@ -113,6 +113,10 @@ func (s *Server) routes() {
 
 	// Embedded web UI
 	staticFS, _ := fs.Sub(webFiles, "static")
+	s.mux.HandleFunc("GET /manifest.webmanifest", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/manifest+json")
+		http.ServeFileFS(w, r, staticFS, "manifest.webmanifest")
+	})
 	s.mux.Handle("GET /", http.FileServer(http.FS(staticFS)))
 }
 
