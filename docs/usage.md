@@ -320,15 +320,29 @@ costs cannot be matched to converted portfolio values. Changing the displayed
 period never resets the cumulative investment basis. Historical market values
 still come from DEGIRO reports and snapshots, never transaction prices.
 
-Select **1M**, **3M** or **1Y** to see the change in holdings value, net
+**Annualized XIRR** shows the yearly money-weighted return on your securities
+before costs. It uses the dates and amounts of all saved purchases and sales
+through the latest valuation in the selected currency. It treats the remaining
+holdings as sold at that value. Changing the chart range leaves XIRR unchanged.
+For example, investing €1,000, adding €1,000 after 365 days and ending another
+365 days later with €2,310 gives a €310 gain and a 10% annual return.
+
+The [XIRR calculation](https://support.microsoft.com/en-gb/excel/functions/xirr-function)
+uses a 365-day year. Degitide nets same-day trades and omits the rate for less
+than a year of cash flows, missing cost data or no reliable solution. When
+sales and purchases alternate, it only accepts a rate that keeps the implied
+invested balance nonnegative throughout. Cash, dividends, fees and taxes are
+excluded, as with trading P&L.
+
+Select **1M**, **3M**, **1Y** or **All** to see the change in holdings value, net
 purchases and trading P&L above the chart. The period runs from the first to
 the last plotted day in the selected currency, which can span less than the
 requested period. Period P&L is the value change minus net purchases. It needs
 valid trading P&L at both ends. The portfolio line turns red for a period loss,
-even if purchases increased the holdings value. **All** keeps the original
-green line and hides the breakdown.
+even if purchases increased the holdings value. **All** shows the breakdown
+when the first and last plotted days both have valid trading P&L.
 
-The percentage estimates the return on the securities using
+The **Weighted** percentage estimates the return over the plotted dates using
 [Modified Dietz](https://www.gipsstandards.org/standards/gips-standards-for-firms/gips-standards-handbook-for-firms/).
 It divides the period P&L by the opening holdings value plus net purchases
 weighted by the fraction of the period remaining after each trade day. This

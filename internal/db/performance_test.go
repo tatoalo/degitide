@@ -8,6 +8,100 @@ import (
 	"time"
 )
 
+func TestAnnualizedXIRR(t *testing.T) {
+	start := time.Date(2023, 1, 1, 0, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name    string
+		amounts []float64
+		want    float64
+	}{
+		{"regular contributions", []float64{1000, 1000, -2310}, 10},
+		{"partial sale", []float64{1000, -500, -660}, 10},
+		{"loss", []float64{1000, 500, -1040}, -20},
+		{"flat", []float64{1000, -1000}, 0},
+		{"more than doubled", []float64{10, -35}, 250},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var flows []datedFlow
+			for i, amount := range tc.amounts {
+				flows = appendFlow(flows, start.AddDate(0, 0, i*365), amount)
+			}
+			got := annualizedXIRR(flows)
+			if got == nil || math.Abs(*got-tc.want) > 1e-8 {
+				t.Fatalf("want %v%%, got %v", tc.want, got)
+			}
+		})
+	}
+	// Irregularly spaced contributions at an annual rate of 8%.
+	end := start.AddDate(0, 0, 500)
+	final := 1000*math.Pow(1.08, 500.0/365) + 400*math.Pow(1.08, 210.0/365)
+	if got := annualizedXIRR([]datedFlow{{start, 1000}, {start.AddDate(0, 0, 290), 400}, {end, -final}}); got == nil || math.Abs(*got-8) > 1e-8 {
+		t.Fatal("incorrect return for irregular trade dates")
+	}
+	for _, flows := range [][]datedFlow{
+		nil, {{start, 1000}}, {{start, 1000}, {start.AddDate(0, 0, 364), -1200}},
+		{{start, 1000}, {end, 100}}, {{start, -100}, {end, -50}},
+		// No rate can cover the first sale and also match the final valuation.
+		{{start, 100}, {start.AddDate(0, 0, 365), -250}, {start.AddDate(0, 0, 730), 200}, {start.AddDate(0, 0, 1095), -50}},
+	} {
+		if got := annualizedXIRR(flows); got != nil {
+			t.Fatalf("unexpected return %v for %v", *got, flows)
+		}
+	}
+}
+
+func TestAnnualizedReturnsUseFullLedgerThroughLatestValuation(t *testing.T) {
+	database, err := New(filepath.Join(t.TempDir(), "history.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	trade := func(id, date, currency, kind string, price float64) Transaction {
+		day, err := time.Parse(time.DateOnly, date)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return Transaction{ID: id, Date: day, Currency: currency, Type: kind, Quantity: 1, Price: price}
+	}
+	if err := database.UpsertTransactions([]Transaction{
+		trade("start", "2025-01-01", "EUR", "BUY", 1000),
+		trade("usd", "2025-01-01", "USD", "BUY", 500),
+		trade("top-up", "2026-01-01", "EUR", "BUY", 1200),
+		trade("sell", "2026-01-01", "EUR", "SELL", 200),
+		trade("div", "2026-01-02", "EUR", "DIVIDEND", 10),
+		trade("close", "2027-01-01", "EUR", "SELL", 310),
+		trade("later", "2027-01-02", "EUR", "BUY", 3000),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	points := []ValuePoint{
+		{Date: "2026-01-01", Currency: "EUR", Value: 2100},
+		{Date: "2026-01-01", Currency: "USD", Value: 450},
+		{Date: "2027-01-01", Currency: "EUR", Value: 2000},
+	}
+	if err := database.addTradePerformance(DefaultAccountID, points); err != nil {
+		t.Fatal(err)
+	}
+	if points[2].AnnualizedXIRRPct != nil {
+		t.Fatal("partial import has XIRR")
+	}
+	if err := database.SetMeta("transactions_backfilled:"+DefaultAccountID, "complete"); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.addTradePerformance(DefaultAccountID, points); err != nil {
+		t.Fatal(err)
+	}
+	if points[0].AnnualizedXIRRPct != nil {
+		t.Fatal("historical point has XIRR")
+	}
+	for i, want := range map[int]float64{1: -10, 2: 10} {
+		got := points[i].AnnualizedXIRRPct
+		if got == nil || math.Abs(*got-want) > 1e-8 {
+			t.Fatalf("expected %v%% for %s", want, points[i].Currency)
+		}
+	}
+}
+
 func TestValueHistoryTradingPerformanceUsesFullAccountHistory(t *testing.T) {
 	database, err := New(filepath.Join(t.TempDir(), "degitide.db"))
 	if err != nil {

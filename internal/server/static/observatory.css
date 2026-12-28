@@ -369,7 +369,8 @@ progress {
   font-size: 18px;
   letter-spacing: normal;
 }
-#periodReturn {
+#weightedReturn {
+  white-space: nowrap;
   padding: 3px 6px;
   font-size: 12px;
   line-height: 14px;

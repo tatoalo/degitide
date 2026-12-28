@@ -3,13 +3,15 @@ module github.com/tatoalo/degitide
 go 1.25.0
 
 require (
+	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/glebarez/sqlite v1.11.0
+	github.com/go-jose/go-jose/v4 v4.1.8
 	github.com/modelcontextprotocol/go-sdk v1.8.0
 	github.com/robfig/cron/v3 v3.0.1
 	github.com/signintech/gopdf v0.38.4
 	golang.org/x/crypto v0.55.0
 	golang.org/x/image v0.38.0
-	golang.org/x/oauth2 v0.35.0
+	golang.org/x/oauth2 v0.36.0
 	golang.org/x/term v0.45.0
 	gorm.io/gorm v1.25.10
 )

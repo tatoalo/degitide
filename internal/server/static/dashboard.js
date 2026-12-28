@@ -55,6 +55,9 @@ function formatMoney(value, currency) {
 function formatProfit(value, currency) {
   return (moneyDirection(value) === "gain" ? "+" : "") + formatMoney(value, currency);
 }
+const returnPercent = new Intl.NumberFormat(undefined, {
+  style: "percent", signDisplay: "exceptZero", minimumFractionDigits: 2,
+});
 function formatDate(value, withTime = false) {
   if (!value) return "Never";
   const date = new Date(value);
@@ -637,11 +640,12 @@ function renderBrokerValuation() {
 }
 
 function renderPeriodPerformance(points) {
-  const visible = state.range !== "ALL" && points.length > 0;
+  const fullHistory = state.range === "ALL";
   const first = points[0], last = points.at(-1);
-  const comparable = visible && points.length > 1;
+  const comparable = points.length > 1;
   const profit = comparable && Number.isFinite(first.profit) && Number.isFinite(last.profit)
     ? last.profit - first.profit : null;
+  const visible = fullHistory ? profit != null : points.length > 0;
   $("periodPerformance").hidden = !visible;
   $("periodResult").className = moneyDirection(profit);
   $("periodNote").hidden = profit == null;
@@ -660,13 +664,11 @@ function renderPeriodPerformance(points) {
     ? last.invested - first.invested : null;
   $("periodChange").textContent = formatProfit(last.value - first.value, selectedCurrency);
   $("periodPurchases").textContent = formatProfit(purchases, selectedCurrency);
-  $("periodLabel").textContent = state.range + " trading P&L";
+  $("periodLabel").textContent = fullHistory ? "Full period P&L" : state.range + " trading P&L";
   $("periodProfit").textContent = formatProfit(profit, selectedCurrency);
-  $("periodReturn").hidden = profit == null || !Number.isFinite(first.returnPct);
-  if (!$("periodReturn").hidden) {
-    $("periodReturn").textContent = new Intl.NumberFormat(undefined, {
-      style: "percent", signDisplay: "exceptZero", minimumFractionDigits: 2,
-    }).format(first.returnPct / 100);
+  $("weightedReturn").hidden = profit == null || !Number.isFinite(first.returnPct);
+  if (!$("weightedReturn").hidden) {
+    $("periodReturn").textContent = returnPercent.format(first.returnPct / 100);
   }
 }
 
@@ -679,6 +681,7 @@ function renderHistory(resetSimulation = true) {
       value: Number(p.value),
       invested: Number.isFinite(p.net_invested) ? p.net_invested : null,
       profit: Number.isFinite(p.profit_loss) ? p.profit_loss : null,
+      annualized: p.annualized_xirr_pct,
       returnPct: p.return_to_latest_pct,
     }))
     .filter((p) => Number.isFinite(p.x) && Number.isFinite(p.value));
@@ -714,6 +717,11 @@ function renderHistory(resetSimulation = true) {
   const hasLatestPerformance =
     Number.isFinite(latest?.invested) && Number.isFinite(latest?.profit);
   $("performanceSummary").hidden = !hasLatestPerformance;
+  $("xirrSummary").hidden = !Number.isFinite(latest?.annualized);
+  if (!$("xirrSummary").hidden) {
+    $("annualizedXIRR").textContent = returnPercent.format(latest.annualized / 100);
+    $("annualizedXIRR").className = moneyDirection(latest.annualized);
+  }
   $("performanceAsOf").hidden = !all.length;
   if (hasLatestPerformance) {
     $("netInvested").textContent = formatMoney(

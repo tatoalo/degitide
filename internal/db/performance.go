@@ -68,8 +68,108 @@ func (d *DB) addTradePerformance(accountID string, points []ValuePoint) error {
 		}
 	}
 	addPeriodReturns(points, trades)
+	addAnnualizedReturns(points, trades)
 	return nil
 }
+
+// Use the full trade ledger through the latest valuation in each currency.
+// The first purchase may predate the oldest report on the chart.
+func addAnnualizedReturns(points []ValuePoint, trades []Transaction) {
+	latest := make(map[string]*ValuePoint)
+	for i := range points {
+		latest[points[i].Currency] = &points[i]
+	}
+	flows := make(map[string][]datedFlow)
+	for _, trade := range trades {
+		p := latest[trade.Currency]
+		if p == nil || p.ProfitLoss == nil || dayKey(trade.Date) > p.Date {
+			continue
+		}
+		if amount, ok := netPurchase(trade); ok {
+			flows[trade.Currency] = appendFlow(flows[trade.Currency], Day(trade.Date), amount)
+		}
+	}
+	for currency, series := range flows {
+		p := latest[currency]
+		end, err := time.Parse(time.DateOnly, p.Date)
+		if err == nil && p.Value >= 0 {
+			// Treat the remaining securities as sold at the ending valuation.
+			p.AnnualizedXIRRPct = annualizedXIRR(appendFlow(series, end, -p.Value))
+		}
+	}
+}
+
+type datedFlow struct {
+	date   time.Time
+	amount float64 // purchases positive, proceeds negative
+}
+
+func appendFlow(flows []datedFlow, day time.Time, amount float64) []datedFlow {
+	if n := len(flows); n > 0 && flows[n-1].date.Equal(day) {
+		amount += flows[n-1].amount
+		flows = flows[:n-1]
+	}
+	if amount != 0 {
+		flows = append(flows, datedFlow{day, amount})
+	}
+	return flows
+}
+
+// XIRR is the annual rate that compounds the dated investments to the
+// proceeds, using a 365-day year. Avoid extrapolating short histories.
+func annualizedXIRR(flows []datedFlow) *float64 {
+	const year = 365 * 24 * time.Hour
+	last := len(flows) - 1
+	if last < 1 || flows[0].amount <= 0 || flows[last].amount >= 0 ||
+		flows[last].date.Sub(flows[0].date) < year {
+		return nil
+	}
+	// A sale followed by more purchases can produce multiple mathematical
+	// roots. Only accept a rate that keeps invested capital nonnegative at
+	// every step. On that domain the closing balance increases with the rate.
+	balance := func(rate float64) float64 {
+		value := flows[0].amount
+		logGrowth := math.Log1p(rate)
+		for i := 1; i <= last; i++ {
+			years := float64(flows[i].date.Sub(flows[i-1].date)) / float64(year)
+			value = value*math.Exp(logGrowth*years) + flows[i].amount
+			if value < 0 {
+				break
+			}
+		}
+		return value
+	}
+	lo, hi := -1.0, 1.0
+	for balance(hi) < 0 {
+		hi *= 2
+		if math.IsInf(hi, 1) {
+			return nil
+		}
+	}
+	for range 64 {
+		mid := lo + (hi-lo)/2
+		if mid == lo || mid == hi {
+			break
+		}
+		if balance(mid) < 0 {
+			lo = mid
+		} else {
+			hi = mid
+		}
+	}
+	// If a prior sale exhausted the capital, the boundary above may be a
+	// discontinuity rather than a solution. Verify the final residual.
+	if residual := balance(hi); !isFiniteReturn(residual) || math.Abs(residual) > 1e-8*math.Abs(flows[last].amount) {
+		return nil
+	}
+	pct := hi * 100
+	if !isFiniteReturn(pct) {
+		return nil
+	}
+	return &pct
+}
+
+func isFiniteReturn(n float64) bool { return !math.IsNaN(n) && !math.IsInf(n, 0) }
 
 // Each chart range ends at the newest point in its currency. Walk backwards
 // once, weighting each net purchase by the days after its trade date through
@@ -108,7 +208,7 @@ func addPeriodReturns(points []ValuePoint, trades []Transaction) {
 		capital := p.Value + w.flowDays/days
 		if capital > 0 {
 			pct := (*w.profit - *p.ProfitLoss) / capital * 100
-			if !math.IsNaN(pct) && !math.IsInf(pct, 0) {
+			if isFiniteReturn(pct) {
 				p.ReturnToLatestPct = &pct
 			}
 		}

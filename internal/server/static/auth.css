@@ -177,3 +177,6 @@
     font-size: 25px;
   }
 }
+.auth-form a.submit + form {
+  margin-top: 24px;
+}

@@ -293,7 +293,7 @@ func TestDashboardAdminSetupLoginAndGuards(t *testing.T) {
 	if resp.StatusCode != http.StatusOK || !strings.Contains(string(setupBody), "Create your workspace") ||
 		!strings.Contains(string(setupBody), "separate from your DEGIRO") ||
 		!strings.Contains(string(setupBody), `name="csrf_token"`) ||
-		strings.Contains(string(setupBody), authCSRFPlaceholder) ||
+		strings.Contains(string(setupBody), "{{.CSRF}}") ||
 		resp.Header.Get("Referrer-Policy") != "same-origin" {
 		t.Fatalf("unexpected setup page status = %d, body = %q", resp.StatusCode, setupBody)
 	}
@@ -509,7 +509,7 @@ func TestDashboardAdminSetupLoginAndGuards(t *testing.T) {
 	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusOK || !strings.Contains(string(loginBody), `autocomplete="username"`) ||
 		!strings.Contains(string(loginBody), `name="csrf_token"`) ||
-		strings.Contains(string(loginBody), authCSRFPlaceholder) ||
+		strings.Contains(string(loginBody), "{{.CSRF}}") ||
 		strings.Contains(string(loginBody), "docker-dashboard-token") {
 		t.Fatalf("unexpected login page status = %d, body = %q", resp.StatusCode, loginBody)
 	}
@@ -921,7 +921,7 @@ func TestAuthFormCSRFOriginFallback(t *testing.T) {
 func TestOriginGuardRedirectsBrowserFormsButKeepsAPIError(t *testing.T) {
 	handler := guardRequests(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
-	}), "dashboard.example")
+	}), "dashboard.example", false)
 
 	request := httptest.NewRequest(http.MethodPost, "http://dashboard.example/setup", nil)
 	request.Header.Set("X-Forwarded-Proto", "https")

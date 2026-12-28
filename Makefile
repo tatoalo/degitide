@@ -30,6 +30,7 @@ test:
 	$(VENV)/bin/python -m unittest discover -s proxy/tests -v
 
 test-browser: build
+	DEGITIDE_TEST_BROWSER_PYTHON=$(abspath $(VENV)/bin/python) $(GO) test -count=1 -run '^TestOIDCBrowser$$' ./internal/server
 	$(VENV)/bin/python tests/browser/pwa.py
 	$(VENV)/bin/python tests/browser/valuation_sync.py
 	$(VENV)/bin/python tests/browser/portfolio_valuation.py
