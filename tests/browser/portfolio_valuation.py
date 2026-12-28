@@ -106,6 +106,8 @@ async def exercise(browser, width):
     await expect(page.locator("#chartCurrency option")).to_have_count(1)
     await expect(page.locator("#allocationNote")).to_have_text("Share of positive holdings in EUR.")
     await expect(page.locator("#performanceSummary")).to_be_hidden()
+    xirr = page.locator("#annualizedXIRR")
+    await expect(xirr).to_be_hidden()
     await expect(page.locator("#holdingsBody")).to_contain_text("Quote · 16 Nov 2026, 16:05")
     await expect(page.locator("#holdingsBody")).to_contain_text("US$20.25")
     await screenshot("quoted")
@@ -123,8 +125,8 @@ async def exercise(browser, width):
         {"date": "2026-08-16", "currency": "EUR", "value": 800, "net_invested": 750, "profit_loss": 50, "return_to_latest_pct": 12.5},
         {"date": "2026-10-16", "currency": "EUR", "value": 950, "net_invested": 750, "profit_loss": 200, "return_to_latest_pct": -5.26316},
         {"date": "2026-10-16", "currency": "USD", "value": 0, "net_invested": 0, "profit_loss": 0},
-        {"date": "2026-11-16", "currency": "EUR", "value": 1050, "net_invested": 900, "profit_loss": 150},
-        {"date": "2026-11-16", "currency": "USD", "value": 100, "net_invested": 100, "profit_loss": 0},
+        {"date": "2026-11-16", "currency": "EUR", "value": 1050, "net_invested": 900, "profit_loss": 150, "annualized_xirr_pct": 9.3456},
+        {"date": "2026-11-16", "currency": "USD", "value": 100, "net_invested": 100, "profit_loss": 0, "annualized_xirr_pct": 0},
     ]
     await page.locator("#refreshButton").click()
     # Holdings rose €100, but the €150 purchase means the period lost €50.
@@ -132,6 +134,8 @@ async def exercise(browser, width):
     await expect(page.locator("#periodPurchases")).to_have_text("+€150.00")
     await expect(page.locator("#periodProfit")).to_have_text("-€50.00")
     await expect(page.locator("#periodReturn")).to_have_text("-5.26%")
+    await expect(xirr).to_have_text("+9.35%")
+    await expect(xirr).to_have_class("gain")
     await expect(page.locator("#periodResult")).to_have_class("loss")
     await expect(page.locator("#periodLabel")).to_have_text("1M trading P&L")
     await expect(value_line).to_have_css("stroke", red)
@@ -152,6 +156,8 @@ async def exercise(browser, width):
     await expect(page.locator("#netInvested")).to_have_text("€900.00")
     await screenshot("period-gain")
     await page.locator("#chartCurrency").select_option("USD")
+    await expect(xirr).to_have_text("0.00%")
+    await expect(xirr).to_have_class("neutral")
     await expect(page.locator("#periodProfit")).to_have_text("US$0.00")
     await expect(page.locator("#periodResult")).to_have_class("neutral")
     await expect(page.locator("#periodReturn")).to_be_hidden()
@@ -171,6 +177,39 @@ async def exercise(browser, width):
     await expect(value_line).to_have_css("stroke", green)
     await expect(swatch).to_have_css("border-top-color", green)
     await expect(page.locator("#periodNote")).to_be_hidden()
+    # XIRR uses dated trades even when the first report has no cost basis.
+    await expect(xirr).to_be_visible()
+    await expect(xirr).to_have_text("+9.35%")
+
+    snapshot["history"][0].update(net_invested=690, profit_loss=10, return_to_latest_pct=18.375)
+    await page.locator("#refreshButton").click()
+    await expect(period).to_be_visible()
+    await expect(page.locator("#periodLabel")).to_have_text("Full period P&L")
+    await expect(page.locator("#periodProfit")).to_have_text("+€140.00")
+    await expect(page.locator("#weightedReturn")).to_have_text("Weighted +18.38%")
+    await expect(xirr).to_have_text("+9.35%")
+    await screenshot("all-returns")
+
+    snapshot["history"] = [
+        {"date": "2024-01-01", "currency": "EUR", "value": 1200, "net_invested": 1200,
+         "profit_loss": 0, "return_to_latest_pct": -12.5},
+        {"date": "2026-11-16", "currency": "EUR", "value": 1050, "net_invested": 1200, "profit_loss": -150, "annualized_xirr_pct": -4.54},
+    ]
+    await page.locator("#refreshButton").click()
+    await expect(xirr).to_have_text("-4.54%")
+    await expect(xirr).to_have_class("loss")
+    await expect(page.locator("#periodReturn")).to_have_text("-12.50%")
+    await expect(value_line).to_have_css("stroke", red)
+    await page.locator('[data-range="1M"]').click()
+    await expect(period).to_contain_text("needs two recorded values")
+    await expect(xirr).to_have_text("-4.54%")
+    await page.locator('[data-range="ALL"]').click()
+    snapshot["history"] = [{"date": "2026-11-16", "currency": "EUR", "value": 1050,
+                            "net_invested": 1000, "profit_loss": 50}]
+    await page.locator("#refreshButton").click()
+    await expect(page.locator("#netInvested")).to_have_text("€1,000.00")
+    await expect(xirr).to_be_hidden()
+    await expect(period).to_be_hidden()
     snapshot["history"] = deepcopy(SNAPSHOT["history"])
 
     # Reproduce the reported overnight floating-point residue, then a real loss.

@@ -33,6 +33,7 @@ type Server struct {
 }
 
 type Options struct {
+	OIDC         *OIDCLogin
 	MCP          *MCPConfig
 	APIToken     string
 	AllowedHosts string
@@ -66,7 +67,7 @@ func New(database *db.DB, worker *browser.Client, scheduler PullScheduler, confi
 }
 
 func (s *Server) Router() http.Handler {
-	dashboard := guardRequests(s.simpleFINRouter(authenticateDashboard(s.mux, s.db, s.options.APIToken)), s.options.AllowedHosts)
+	dashboard := guardRequests(s.simpleFINRouter(s.authenticateDashboard(s.mux)), s.options.AllowedHosts, s.options.OIDC != nil)
 	if s.options.MCP != nil {
 		return securityHeaders(s.mcpRouter(dashboard))
 	}
@@ -82,6 +83,10 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /login", s.handleLoginPage)
 	s.mux.HandleFunc("POST /login", s.handleLogin)
 	s.mux.HandleFunc("POST /logout", s.handleLogout)
+	if login := s.options.OIDC; login != nil {
+		s.mux.HandleFunc("GET "+oidcStart, login.start)
+		s.mux.HandleFunc("GET "+oidcCallback, login.callback)
+	}
 
 	// API
 	s.mux.HandleFunc("GET /api/status", s.handleStatus)
@@ -317,7 +322,7 @@ func requestIsSecure(r *http.Request) bool {
 	return r.TLS != nil || strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https")
 }
 
-func guardRequests(next http.Handler, allowedHostList string) http.Handler {
+func guardRequests(next http.Handler, allowedHostList string, oidcEnabled bool) http.Handler {
 	allowedHosts := make(map[string]struct{})
 	for _, host := range strings.Split(allowedHostList, ",") {
 		if normalized := normalizeHostname(host); normalized != "" {
@@ -329,7 +334,9 @@ func guardRequests(next http.Handler, allowedHostList string) http.Handler {
 			writeError(w, http.StatusMisdirectedRequest, http.ErrNotSupported)
 			return
 		}
-		if site := strings.ToLower(r.Header.Get("Sec-Fetch-Site")); site == "cross-site" {
+		// The provider returns via a top-level GET with browser-bound, single-use state.
+		callback := oidcEnabled && r.Method == http.MethodGet && r.URL.Path == oidcCallback
+		if !callback && strings.EqualFold(r.Header.Get("Sec-Fetch-Site"), "cross-site") {
 			if isAuthFormRequest(r) {
 				rejectRequestOrigin(w, r, "cross_site_metadata")
 				return

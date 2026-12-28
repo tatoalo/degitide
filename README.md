@@ -14,6 +14,8 @@ docker compose up -d --build
 
 Open [the dashboard](http://127.0.0.1:8391), create your local administrator, and connect your DEGIRO account. Your data is stored in the Docker volume. For a remote server, use an SSH tunnel.
 
+To sign in through Authelia, follow the [OpenID Connect guide](docs/oidc.md). You can keep local sign-in available or require OIDC for the dashboard.
+
 ## Install the dashboard
 
 Open the dashboard over HTTPS or on the same device at localhost or 127.0.0.1. On a phone, use the HTTPS address of your server. Select **Install app** when available, or use the browser’s install menu. In Safari on iPhone or iPad, choose **Share → Add to Home Screen** and enable **Open as Web App** if offered.

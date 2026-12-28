@@ -53,6 +53,13 @@ func main() {
 		log.Fatal("DEGITIDE_API_TOKEN or DEGITIDE_API_TOKEN_FILE is required when binding outside loopback")
 	}
 
+	oidcLogin, err := server.LoadOIDC(cfg.AllowedHosts)
+	if err != nil {
+		log.Fatalf("OIDC configuration: %v", err)
+	}
+	if oidcLogin != nil && cfg.APIToken == "" {
+		log.Fatal("OIDC requires dashboard authentication")
+	}
 	mcpConfig, err := server.LoadMCPConfig(os.Getenv("DEGITIDE_MCP_CONFIG_FILE"))
 	if err != nil {
 		log.Fatalf("MCP configuration: %v", err)
@@ -89,6 +96,7 @@ func main() {
 
 	// HTTP server
 	app := server.New(database, worker, sched, server.Options{
+		OIDC:         oidcLogin,
 		MCP:          mcpConfig,
 		APIToken:     cfg.APIToken,
 		AllowedHosts: cfg.AllowedHosts,

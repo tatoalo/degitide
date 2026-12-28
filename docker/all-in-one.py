@@ -70,6 +70,7 @@ def serve():
     try:
         initialize()
         env = os.environ.copy()
+        oidc = {key: env.pop(key) for key in list(env) if key.startswith("DEGITIDE_OIDC_")}
         start("proxy", ["/bin/sh", "/app/proxy/entrypoint.sh"], {
             **env, "PATH": "/opt/proxy-venv/bin:" + env["PATH"],
         })
@@ -82,7 +83,7 @@ def serve():
         if env.get("DEGITIDE_NOTIFY_PROVIDER"):
             start("notifier", ["degitide", "notify-serve"], env)
             env["DEGITIDE_NOTIFY_URL"] = "http://127.0.0.1:9380/notify"
-        start("app", ["degitide", "serve"], env)
+        start("app", ["degitide", "serve"], {**env, **oidc})
         while not stopping.wait(.2):
             for name, process in children:
                 if process.poll() is not None:

@@ -191,6 +191,10 @@
               <dt>Trading P&amp;L before costs</dt>
               <dd id="profitLoss">—</dd>
             </div>
+            <div id="xirrSummary" hidden>
+              <dt>Annualized XIRR</dt>
+              <dd id="annualizedXIRR"></dd>
+            </div>
           </dl>
           <div class="performance-timestamps">
             <p id="performanceAsOf" class="small muted" hidden></p>
@@ -221,7 +225,7 @@
                 <dt id="periodLabel"></dt>
                 <dd id="periodResult">
                   <span id="periodProfit"></span>
-                  <span id="periodReturn"></span>
+                  <span id="weightedReturn" hidden>Weighted <span id="periodReturn"></span></span>
                 </dd>
               </div>
             </dl>
@@ -240,11 +244,13 @@
             Trading P&amp;L is portfolio value minus net invested, before fees
             and taxes. Excludes cash and dividends. It is unavailable when
             historical currency conversion is missing. Transfers or missing
-            trades can distort P&amp;L.
+            trades can distort P&amp;L. XIRR is the annual rate earned on
+            your securities based on when you bought and sold. It uses at
+            least a year of trades and stays the same across chart ranges.
             <span id="periodNote" hidden>
               Period P&amp;L is the change in trading P&amp;L between the dates
-              shown. The estimated return weights purchases and sales by the
-              days remaining in the period.
+              shown. The return estimate weights each purchase and sale by
+              the number of days left in the period.
             </span>
           </p>
         </section>

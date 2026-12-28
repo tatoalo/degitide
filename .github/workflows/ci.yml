@@ -91,6 +91,7 @@ jobs:
       - name: Test calculated valuation and dashboard in Chromium
         run: |
           make build
+          DEGITIDE_TEST_BROWSER_PYTHON=python go test -count=1 -run '^TestOIDCBrowser$' ./internal/server
           python tests/browser/pwa.py
           python tests/browser/valuation_sync.py
           python tests/browser/portfolio_valuation.py

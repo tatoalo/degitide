@@ -15,7 +15,7 @@
     <link rel="stylesheet" href="/auth.css" />
     <script src="/auth.js" defer></script>
   </head>
-  <body data-page="setup" data-error="__DEGITIDE_ERROR_CODE__">
+  <body data-page="setup" data-error="{{.Error}}">
     <header class="auth-header">
       <a class="brand" href="/" aria-label="Degitide home"
         ><img src="/brand.svg" alt="" />degitide</a
@@ -36,7 +36,7 @@
           <input
             name="csrf_token"
             type="hidden"
-            value="__DEGITIDE_CSRF_TOKEN__"
+            value="{{.CSRF}}"
           />
           <div class="field">
             <label for="username">Username</label
@@ -45,7 +45,7 @@
               id="username"
               name="username"
               type="text"
-              value="__DEGITIDE_USERNAME__"
+              value="{{.Username}}"
               minlength="3"
               maxlength="64"
               autocomplete="username"

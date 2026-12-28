@@ -1,14 +1,13 @@
 package server
 
 import (
-	"bytes"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
 	"errors"
-	"html"
+	"html/template"
 	"log"
 	"net"
 	"net/http"
@@ -19,16 +18,13 @@ import (
 )
 
 const (
-	dashboardSessionCookie  = "degitide_session"
-	secureAuthCSRFCookie    = "__Host-degitide_csrf"
-	localAuthCSRFCookie     = "degitide_csrf"
-	authCSRFField           = "csrf_token"
-	authCSRFPlaceholder     = "__DEGITIDE_CSRF_TOKEN__"
-	authErrorPlaceholder    = "__DEGITIDE_ERROR_CODE__"
-	authUsernamePlaceholder = "__DEGITIDE_USERNAME__"
-	authCSRFTokenBytes      = 32
-	minimumPasswordLength   = 12
-	maximumPasswordLength   = 256
+	dashboardSessionCookie = "degitide_session"
+	secureAuthCSRFCookie   = "__Host-degitide_csrf"
+	localAuthCSRFCookie    = "degitide_csrf"
+	authCSRFField          = "csrf_token"
+	authCSRFTokenBytes     = 32
+	minimumPasswordLength  = 12
+	maximumPasswordLength  = 256
 )
 
 const (
@@ -39,9 +35,11 @@ const (
 	authCSRFTokenMismatch = "csrf_token_mismatch"
 )
 
+var authPages = template.Must(template.ParseFS(webFiles, "static/login.html", "static/setup.html"))
+
 type authPageValues struct {
-	errorCode string
-	username  string
+	CSRF, Error, Username string
+	OIDC, Only            bool
 }
 
 var adminUsernamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._@+-]{2,63}$`)
@@ -65,7 +63,7 @@ func (s *Server) handleSetupPage(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
 		return
 	}
-	serveAuthPage(w, r, "static/setup.html", authPageValues{})
+	s.serveAuthPage(w, r, "setup.html", authPageValues{})
 }
 
 func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
@@ -89,30 +87,30 @@ func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 
 	r.Body = http.MaxBytesReader(w, r.Body, 8*1024)
 	if err := r.ParseForm(); err != nil {
-		serveAuthError(w, r, "static/setup.html", "invalid", "form_parse_failed", "")
+		s.serveAuthError(w, r, "setup.html", "invalid", "form_parse_failed", "")
 		return
 	}
 	usernameInput := authUsernameForRender(r.PostForm.Get("username"))
 	if reason := authCSRFRejection(r); reason != "" {
-		serveAuthError(w, r, "static/setup.html", authCSRFErrorCode(reason), reason, usernameInput)
+		s.serveAuthError(w, r, "setup.html", authCSRFErrorCode(reason), reason, usernameInput)
 		return
 	}
 	username, validUsername := normalizeAdminUsername(r.PostForm.Get("username"))
 	if !validUsername {
-		serveAuthError(w, r, "static/setup.html", "username", "username_invalid", usernameInput)
+		s.serveAuthError(w, r, "setup.html", "username", "username_invalid", usernameInput)
 		return
 	}
 	password := r.PostForm.Get("password")
 	if len(password) < minimumPasswordLength || len(password) > maximumPasswordLength {
-		serveAuthError(w, r, "static/setup.html", "password", "password_length_invalid", usernameInput)
+		s.serveAuthError(w, r, "setup.html", "password", "password_length_invalid", usernameInput)
 		return
 	}
 	if subtle.ConstantTimeCompare([]byte(password), []byte(r.PostForm.Get("password_confirm"))) != 1 {
-		serveAuthError(w, r, "static/setup.html", "mismatch", "password_confirmation_mismatch", usernameInput)
+		s.serveAuthError(w, r, "setup.html", "mismatch", "password_confirmation_mismatch", usernameInput)
 		return
 	}
 	if !beginPasswordWork() {
-		serveAuthError(w, r, "static/setup.html", "busy", "password_work_busy", usernameInput)
+		s.serveAuthError(w, r, "setup.html", "busy", "password_work_busy", usernameInput)
 		return
 	}
 	passwordHash, err := hashPassword(password)
@@ -144,16 +142,8 @@ func (s *Server) handleLoginPage(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUpgradeRequired, errors.New("HTTPS is required for remote administrator login"))
 		return
 	}
-	admin, err := s.db.GetAdmin()
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, errors.New("administrator state unavailable"))
-		return
-	}
-	if admin == nil {
-		http.Redirect(w, r, "/setup", http.StatusSeeOther)
-		return
-	}
-	serveAuthPage(w, r, "static/login.html", authPageValues{})
+	// The dashboard middleware already checked setup for local sign-in.
+	s.serveAuthPage(w, r, "login.html", authPageValues{})
 }
 
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
@@ -177,22 +167,22 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 
 	r.Body = http.MaxBytesReader(w, r.Body, 8*1024)
 	if err := r.ParseForm(); err != nil {
-		serveAuthError(w, r, "static/login.html", "invalid", "form_parse_failed", "")
+		s.serveAuthError(w, r, "login.html", "invalid", "form_parse_failed", "")
 		return
 	}
 	usernameInput := authUsernameForRender(r.PostForm.Get("username"))
 	if reason := authCSRFRejection(r); reason != "" {
-		serveAuthError(w, r, "static/login.html", authCSRFErrorCode(reason), reason, usernameInput)
+		s.serveAuthError(w, r, "login.html", authCSRFErrorCode(reason), reason, usernameInput)
 		return
 	}
 	if !beginPasswordWork() {
-		serveAuthError(w, r, "static/login.html", "busy", "password_work_busy", usernameInput)
+		s.serveAuthError(w, r, "login.html", "busy", "password_work_busy", usernameInput)
 		return
 	}
 	valid := verifyAdminCredentials(admin, r.PostForm.Get("username"), r.PostForm.Get("password"))
 	endPasswordWork()
 	if !valid {
-		serveAuthError(w, r, "static/login.html", "invalid", "credentials_invalid", usernameInput)
+		s.serveAuthError(w, r, "login.html", "invalid", "credentials_invalid", usernameInput)
 		return
 	}
 
@@ -210,6 +200,9 @@ func verifyAdminCredentials(admin *db.Admin, username, password string) bool {
 }
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
+	if login := s.options.OIDC; login != nil {
+		login.logout(r)
+	}
 	http.SetCookie(w, &http.Cookie{
 		Name:     dashboardSessionCookie,
 		Path:     "/",
@@ -221,8 +214,9 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
 }
 
-func authenticateDashboard(next http.Handler, database *db.DB, sessionKey string) http.Handler {
-	if sessionKey == "" {
+func (s *Server) authenticateDashboard(next http.Handler) http.Handler {
+	sessionKey, login := s.options.APIToken, s.options.OIDC
+	if sessionKey == "" && login == nil {
 		return next
 	}
 	expectedBasicUser := sha256.Sum256([]byte("degitide"))
@@ -233,7 +227,28 @@ func authenticateDashboard(next http.Handler, database *db.DB, sessionKey string
 			return
 		}
 
-		admin, err := database.GetAdmin()
+		if login != nil && login.only {
+			switch r.URL.Path {
+			case "/setup":
+				http.Redirect(w, r, "/login", http.StatusSeeOther)
+				return
+			case "/login":
+				if r.Method != http.MethodGet && r.Method != http.MethodHead {
+					writeError(w, http.StatusForbidden, errors.New("password login disabled"))
+					return
+				}
+			case oidcStart, oidcCallback:
+			default:
+				if !login.authenticated(r) {
+					unauthenticated(w, r, "/login", http.StatusUnauthorized, "dashboard authentication required")
+					return
+				}
+			}
+			next.ServeHTTP(w, r)
+			return
+		}
+
+		admin, err := s.db.GetAdmin()
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, errors.New("administrator state unavailable"))
 			return
@@ -246,7 +261,8 @@ func authenticateDashboard(next http.Handler, database *db.DB, sessionKey string
 			unauthenticated(w, r, "/setup", http.StatusServiceUnavailable, "dashboard setup required")
 			return
 		}
-		if r.URL.Path == "/login" || r.URL.Path == "/setup" {
+		if r.URL.Path == "/login" || r.URL.Path == "/setup" ||
+			(login != nil && (r.URL.Path == oidcStart || r.URL.Path == oidcCallback || login.authenticated(r))) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -292,28 +308,22 @@ func unauthenticated(w http.ResponseWriter, r *http.Request, redirectPath string
 	writeError(w, apiStatus, errors.New(message))
 }
 
-func serveAuthPage(w http.ResponseWriter, r *http.Request, path string, values authPageValues) {
-	content, err := webFiles.ReadFile(path)
+func (s *Server) serveAuthPage(w http.ResponseWriter, r *http.Request, path string, values authPageValues) {
+	token, err := authCSRFTokenForRequest(r)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, errors.New("authentication page unavailable"))
 		return
 	}
-	token, err := authCSRFTokenForRequest(r)
-	if err != nil || !bytes.Contains(content, []byte(authCSRFPlaceholder)) ||
-		!bytes.Contains(content, []byte(authErrorPlaceholder)) ||
-		!bytes.Contains(content, []byte(authUsernamePlaceholder)) {
-		writeError(w, http.StatusInternalServerError, errors.New("authentication page unavailable"))
-		return
+	values.CSRF = token
+	if login := s.options.OIDC; login != nil {
+		values.OIDC, values.Only = true, login.only
 	}
-	content = bytes.Replace(content, []byte(authCSRFPlaceholder), []byte(token), 1)
-	content = bytes.Replace(content, []byte(authErrorPlaceholder), []byte(html.EscapeString(values.errorCode)), 1)
-	content = bytes.Replace(content, []byte(authUsernamePlaceholder), []byte(html.EscapeString(values.username)), 1)
 	// Reissue the same value as a session cookie so deployments immediately
 	// replace the former ten-minute cookie without invalidating open forms.
 	setAuthCSRFCookie(w, r, token)
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = w.Write(content)
+	_ = authPages.ExecuteTemplate(w, path, values)
 }
 
 func authCSRFTokenForRequest(r *http.Request) (string, error) {
@@ -430,11 +440,11 @@ func endPasswordWork() {
 	<-passwordWork
 }
 
-func serveAuthError(w http.ResponseWriter, r *http.Request, path, code, reason, username string) {
+func (s *Server) serveAuthError(w http.ResponseWriter, r *http.Request, path, code, reason, username string) {
 	logAuthFormRejection(r, reason)
-	serveAuthPage(w, r, path, authPageValues{
-		errorCode: code,
-		username:  username,
+	s.serveAuthPage(w, r, path, authPageValues{
+		Error:    code,
+		Username: username,
 	})
 }
 

@@ -15,7 +15,7 @@
     <link rel="stylesheet" href="/auth.css" />
     <script src="/auth.js" defer></script>
   </head>
-  <body data-page="login" data-error="__DEGITIDE_ERROR_CODE__">
+  <body data-page="login" data-error="{{.Error}}">
     <header class="auth-header">
       <a class="brand" href="/" aria-label="Degitide home"
         ><img src="/brand.svg" alt="" />degitide</a
@@ -27,11 +27,18 @@
         <p class="eyebrow auth-kicker">01 / Workspace access</p>
         <h1 id="auth-title">Welcome back</h1>
         <p class="auth-copy">Sign in to your Degitide workspace.</p>
+        <p class="error" id="error" role="alert"></p>
+        {{if .OIDC}}
+        <a class="button primary submit" href="/auth/oidc">
+          Sign in with OpenID Connect <span aria-hidden="true">→</span>
+        </a>
+        {{end}}
+        {{if not .Only}}
         <form action="/login" method="post">
           <input
             name="csrf_token"
             type="hidden"
-            value="__DEGITIDE_CSRF_TOKEN__"
+            value="{{.CSRF}}"
           />
           <div class="field">
             <label for="username">Username</label
@@ -40,14 +47,14 @@
               id="username"
               name="username"
               type="text"
-              value="__DEGITIDE_USERNAME__"
+              value="{{.Username}}"
               minlength="3"
               maxlength="64"
               autocomplete="username"
               autocapitalize="none"
               spellcheck="false"
               required
-              autofocus
+              {{if not .OIDC}}autofocus{{end}}
             />
           </div>
           <div class="field">
@@ -74,11 +81,11 @@
               </button>
             </div>
           </div>
-          <p class="error" id="error" role="alert"></p>
           <button class="button primary submit" type="submit">
             Sign in <span aria-hidden="true">→</span>
           </button>
         </form>
+        {{end}}
       </section>
       <p class="auth-foot">
         Your Degitide login is separate from your DEGIRO accounts.

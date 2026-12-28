@@ -1,5 +1,6 @@
 const errorMessages = {
   login: {
+    oidc: "OpenID Connect sign-in failed. Check that you used the authorized account and try again.",
     invalid: "The username or password did not match. Try again.",
     busy: "Too many sign-in attempts are in progress. Wait a moment and try again.",
     csrf_expired: "This form belongs to an earlier browser session. Try again with the refreshed form below.",
