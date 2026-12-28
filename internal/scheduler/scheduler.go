@@ -130,16 +130,12 @@ func (s *Scheduler) transactionWindowStart(account db.Account, now time.Time) (t
 	if err != nil {
 		return time.Time{}, false, err
 	}
-	if !verifiedTransactionBackfill(done) {
+	last, parseErr := time.Parse(time.RFC3339, account.LastPull)
+	// Without a usable checkpoint a week of overlap could leave a permanent gap.
+	if !verifiedTransactionBackfill(done) || parseErr != nil || last.After(now) {
 		return transactionHistoryStart, true, nil
 	}
-	start := now.AddDate(0, 0, -transactionOverlapDays)
-	if last, err := time.Parse(time.RFC3339, account.LastPull); err == nil {
-		if resume := last.AddDate(0, 0, -transactionOverlapDays); resume.Before(start) {
-			start = resume
-		}
-	}
-	return start, false, nil
+	return last.AddDate(0, 0, -transactionOverlapDays), false, nil
 }
 
 // Each refresh keeps transactions, holdings and broker totals consistent.
@@ -177,8 +173,17 @@ func (s *Scheduler) runAccount(account db.Account, index int, automatic bool) er
 		return fmt.Errorf("fetch transactions: %w", err)
 	}
 
+	// Only an explicit empty array proves there were no trades in the window.
+	if transResp.Transactions == nil {
+		return errors.New("worker returned no complete transactions array")
+	}
 	txs := make([]db.Transaction, 0, len(transResp.Transactions))
+	seenTransactions := make(map[string]bool, len(transResp.Transactions))
 	for _, t := range transResp.Transactions {
+		if t.ID == "" || strings.TrimSpace(t.ID) != t.ID || seenTransactions[t.ID] {
+			return errors.New("worker returned an invalid or duplicate transaction ID")
+		}
+		seenTransactions[t.ID] = true
 		var transactionDate time.Time
 		if parsed, err := time.Parse("2006-01-02", t.Date); err == nil {
 			transactionDate = parsed
@@ -297,6 +302,10 @@ func (s *Scheduler) runAccount(account db.Account, index int, automatic bool) er
 		}
 		if err := saved.SetMeta("last_pull", now.Format(time.RFC3339)); err != nil {
 			return err
+		}
+		// A restart during optional history fetching must not count this as a failure.
+		if err := saved.SetMeta("sync_retry:"+account.ID, ""); err != nil {
+			return fmt.Errorf("reset retry: %w", err)
 		}
 		return saved.Model(&db.Account{}).Where("id = ?", account.ID).Updates(map[string]any{"connected": true, "last_pull": now.Format(time.RFC3339), "last_error": "", "snapshot_date": snapshotDate}).Error
 	}); err != nil {
@@ -487,10 +496,6 @@ func (s *Scheduler) triggerAccounts(ids []string, automatic bool) error {
 				// Connection checks happen on the next sync, never because a UI is open.
 				_ = s.database.Model(&db.Account{}).Where("id = ?", account.ID).Updates(map[string]any{"last_error": err.Error(), "connected": false}).Error
 				log.Printf("scheduler: account %s failed: %v", account.ID, err)
-			} else {
-				if resetErr := s.database.SetMeta("sync_retry:"+account.ID, ""); resetErr != nil {
-					log.Printf("scheduler: reset retry: %v", resetErr)
-				}
 			}
 			if s.OnResult != nil {
 				s.OnResult(account, err)

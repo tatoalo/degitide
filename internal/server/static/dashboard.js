@@ -22,6 +22,7 @@ let currentHoldings = [],
   selectedCurrency = "";
 let connectAccount = "default",
   pollTimer,
+  syncStream,
   progressDismissTimer;
 const completedBannerDuration = 5000;
 const escapeHTML = (value) =>
@@ -817,7 +818,7 @@ function renderLastSync(account) {
 }
 function renderSyncControls() {
   const running = !!state.sync?.pull_running;
-  $("pullButton").disabled = $("syncAllButton").disabled = running || state.syncPending;
+  $("pullButton").disabled = $("syncAllButton").disabled = running || state.syncPending || !navigator.onLine;
   $("pullButton").textContent = running ? "↻ Syncing…" : state.syncPending ? "↻ Starting sync…" : "↻ Sync account";
 }
 function renderStatus(status, syncRevision = state.syncRevision) {
@@ -1002,10 +1003,12 @@ async function refreshAll() {
 }
 function schedulePoll() {
   clearTimeout(pollTimer);
+  if (document.hidden || !navigator.onLine) return;
   // Keep account data/schedules fresh; use fast polling if streaming is down.
   pollTimer = setTimeout(pollStatus, state.syncStreamConnected ? 30000 : 1300);
 }
 async function pollStatus() {
+  if (document.hidden || !navigator.onLine) return;
   if (state.polling) {
     schedulePoll();
     return;
@@ -1029,8 +1032,9 @@ async function pollStatus() {
   }
 }
 function watchSync() {
-  if (!("EventSource" in window)) return;
+  if (syncStream || !("EventSource" in window)) return;
   const events = new EventSource("/api/sync/events");
+  syncStream = events;
   events.onopen = () => {
     state.syncStreamConnected = true;
     schedulePoll();
@@ -1048,6 +1052,7 @@ function watchSync() {
   };
   events.onerror = () => {
     state.syncStreamConnected = false;
+    if (events.readyState === EventSource.CLOSED) syncStream = null;
     // EventSource reconnects automatically; polling covers the gap and checks auth.
     pollStatus();
   };
@@ -1108,7 +1113,10 @@ function selectAccount(id) {
 document.addEventListener("click", (event) => {
   const b = event.target.closest("button");
   if (!b) return;
-  if (b.dataset.view) showView(b.dataset.view);
+  if (b.dataset.view) {
+    showView(b.dataset.view);
+    if (matchMedia("(max-width: 760px)").matches) window.scrollTo(0, 0);
+  }
   if (b.dataset.range) {
     state.range = b.dataset.range;
     document
@@ -1428,12 +1436,27 @@ function renderReturnHelp() {
   );
 }
 
+// Backgrounded mobile tabs need neither an open stream nor a polling loop.
+// Only read on reconnect. A sync may already have completed on the server.
+function updateConnection(event) {
+  $("offlineNotice").hidden = navigator.onLine;
+  renderSyncControls();
+  if (document.hidden || !navigator.onLine) {
+    clearTimeout(pollTimer);
+    syncStream?.close();
+    syncStream = null;
+    state.syncStreamConnected = false;
+    return;
+  }
+  watchSync();
+  if (event?.type === "visibilitychange" && state.status) pollStatus();
+  else refreshAll();
+}
 showView("overview");
-refreshAll();
-watchSync();
-document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) pollStatus();
-});
+updateConnection();
+document.addEventListener("visibilitychange", updateConnection);
+window.addEventListener("offline", updateConnection);
+window.addEventListener("online", updateConnection);
 window.addEventListener("focus", () => pollStatus());
 
 let mcpLoad = 0;

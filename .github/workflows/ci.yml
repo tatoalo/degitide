@@ -83,8 +83,15 @@ jobs:
       - name: Install Chromium for browser regressions
         run: python -m patchright install --with-deps chromium
 
+      - name: Set up Go for the embedded dashboard
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+
       - name: Test calculated valuation and dashboard in Chromium
         run: |
+          make build
+          python tests/browser/pwa.py
           python tests/browser/valuation_sync.py
           python tests/browser/portfolio_valuation.py
           python tests/browser/schedule_settings.py

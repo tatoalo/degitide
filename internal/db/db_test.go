@@ -168,3 +168,22 @@ func TestRepairHoldingTransportLabel(t *testing.T) {
 		t.Fatal("incorrect label repair")
 	}
 }
+
+func TestLargeTransactionBackfill(t *testing.T) {
+	database, err := New(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	// A single statement for this report would exceed SQLite's bind limit.
+	rows := make([]Transaction, 3000)
+	for i := range rows {
+		rows[i].ID = fmt.Sprint(i)
+	}
+	if err := database.UpsertTransactions(rows); err != nil {
+		t.Fatal(err)
+	}
+	if count, err := database.CountTransactions(); err != nil || int(count) != len(rows) {
+		t.Fatalf("saved %d rows: %v", count, err)
+	}
+}

@@ -302,7 +302,10 @@ func TestDashboardAdminSetupLoginAndGuards(t *testing.T) {
 		setupCookies[0].MaxAge != 0 || strings.Contains(resp.Header.Get("Set-Cookie"), "Max-Age") {
 		t.Fatalf("unexpected setup CSRF cookie: %#v", setupCookies)
 	}
-	for _, asset := range []string{"/auth.css", "/auth.js"} {
+	for _, asset := range []string{
+		"/auth.css", "/auth.js", "/install.js", "/sw.js", "/manifest.webmanifest",
+		"/favicon.ico", "/brand.svg", "/apple-touch-icon.png", "/icon-192.png", "/icon-512.png",
+	} {
 		resp, err = client.Get(app.URL + asset)
 		if err != nil {
 			t.Fatalf("get public auth asset %s: %v", asset, err)
@@ -310,6 +313,9 @@ func TestDashboardAdminSetupLoginAndGuards(t *testing.T) {
 		_ = resp.Body.Close()
 		if resp.StatusCode != http.StatusOK || resp.Header.Get("Cache-Control") != "no-store" {
 			t.Fatalf("auth asset %s status = %d, cache-control = %q", asset, resp.StatusCode, resp.Header.Get("Cache-Control"))
+		}
+		if asset == "/manifest.webmanifest" && resp.Header.Get("Content-Type") != "application/manifest+json" {
+			t.Fatalf("manifest MIME type = %q", resp.Header.Get("Content-Type"))
 		}
 	}
 

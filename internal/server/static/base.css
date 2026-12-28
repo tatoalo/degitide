@@ -33,8 +33,36 @@
 body {
   margin: 0;
   min-width: 320px;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+    env(safe-area-inset-bottom) env(safe-area-inset-left);
   font-size: 14px;
   -webkit-font-smoothing: antialiased;
+}
+@media (max-width: 760px) {
+  body .input,
+  body select,
+  body input:not([type="checkbox"], [type="radio"]) {
+    font-size: 16px;
+  }
+  body .button,
+  body .text-button,
+  body .close,
+  body select {
+    min-height: 44px;
+  }
+  body .close {
+    min-width: 44px;
+  }
+  body .reveal {
+    width: 44px;
+    height: 44px;
+    top: 1px;
+    right: 1px;
+  }
+  body dialog {
+    padding: 18px;
+    max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
 }
 button,
 input,

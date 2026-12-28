@@ -228,7 +228,7 @@ func authenticateDashboard(next http.Handler, database *db.DB, sessionKey string
 	expectedBasicUser := sha256.Sum256([]byte("degitide"))
 	expectedBasicToken := sha256.Sum256([]byte(sessionKey))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/healthz" {
+		if r.URL.Path == "/healthz" || isPublicAuthAsset(r.URL.Path) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -239,14 +239,14 @@ func authenticateDashboard(next http.Handler, database *db.DB, sessionKey string
 			return
 		}
 		if admin == nil {
-			if r.URL.Path == "/setup" || isPublicAuthAsset(r.URL.Path) {
+			if r.URL.Path == "/setup" {
 				next.ServeHTTP(w, r)
 				return
 			}
 			unauthenticated(w, r, "/setup", http.StatusServiceUnavailable, "dashboard setup required")
 			return
 		}
-		if r.URL.Path == "/login" || r.URL.Path == "/setup" || isPublicAuthAsset(r.URL.Path) {
+		if r.URL.Path == "/login" || r.URL.Path == "/setup" {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -275,7 +275,12 @@ func authenticateDashboard(next http.Handler, database *db.DB, sessionKey string
 }
 
 func isPublicAuthAsset(path string) bool {
-	return path == "/auth.css" || path == "/auth.js" || path == "/base.css" || path == "/brand.svg" || path == "/fonts/manrope.woff2" || path == "/fonts/plex-mono.woff2"
+	switch path {
+	case "/auth.css", "/auth.js", "/base.css", "/brand.svg", "/fonts/manrope.woff2", "/fonts/plex-mono.woff2",
+		"/manifest.webmanifest", "/install.js", "/sw.js", "/favicon.ico", "/apple-touch-icon.png", "/icon-192.png", "/icon-512.png":
+		return true
+	}
+	return false
 }
 
 func unauthenticated(w http.ResponseWriter, r *http.Request, redirectPath string, apiStatus int, message string) {

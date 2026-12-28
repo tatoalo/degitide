@@ -1,5 +1,7 @@
 .git
 .venv
+tests/tear/node_modules
+tests/tear/.tear-failures
 bin
 dist
 browser-profile

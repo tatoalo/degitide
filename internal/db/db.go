@@ -148,7 +148,8 @@ func (d *DB) UpsertTransactions(txs []Transaction) error {
 	if len(txs) == 0 {
 		return nil
 	}
-	if err := d.DB.Clauses(onConflictDoUpdate()).Create(&txs).Error; err != nil {
+	// Full-history reports can exceed SQLite's bound parameter limit.
+	if err := d.DB.Clauses(onConflictDoUpdate()).CreateInBatches(&txs, 500).Error; err != nil {
 		return err
 	}
 	return d.BackfillTransactionMetadata()

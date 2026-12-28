@@ -29,7 +29,8 @@ test:
 	cd worker && ../$(VENV)/bin/python -m unittest discover -s tests -v
 	$(VENV)/bin/python -m unittest discover -s proxy/tests -v
 
-test-browser:
+test-browser: build
+	$(VENV)/bin/python tests/browser/pwa.py
 	$(VENV)/bin/python tests/browser/valuation_sync.py
 	$(VENV)/bin/python tests/browser/portfolio_valuation.py
 	$(VENV)/bin/python tests/browser/schedule_settings.py

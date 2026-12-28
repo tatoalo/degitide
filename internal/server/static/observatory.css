@@ -111,6 +111,16 @@ progress {
 .app-header nav {
   gap: 8px;
 }
+.app-header nav .icon {
+  display: none;
+}
+.app-header form {
+  display: flex;
+  gap: 14px;
+}
+#installButton {
+  color: var(--lime);
+}
 .app-header nav button {
   border-radius: 0;
   color: #b2b9a5;
@@ -523,24 +533,79 @@ td {
   }
 }
 @media (max-width: 760px) {
+  html {
+    scroll-padding-bottom: calc(76px + env(safe-area-inset-bottom));
+  }
   .app-header {
-    padding: 18px 22px 0;
+    padding: 8px 22px;
     gap: 14px;
   }
   .app-header nav {
-    flex: 0 0 100%;
-    padding-bottom: 0;
-    gap: 9px;
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 10;
+    gap: 0;
+    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    background: var(--night);
+    border-top: 1px solid #414735;
   }
   .app-header nav button {
-    font-size: 10px;
-    padding: 10px 3px 14px;
+    flex: 1 0 auto;
+    display: grid;
+    place-items: center;
+    gap: 5px;
+    font-size: clamp(10px, 2.8vw, 12px);
+    padding: 10px 1px;
+  }
+  .app-header nav .icon {
+    display: block;
+    width: 20px;
+    height: 20px;
+  }
+  .app-header nav button:focus-visible {
+    outline-offset: -3px;
+    outline-color: var(--lime);
   }
   .workspace {
     padding-inline: 22px;
+    padding-bottom: 88px;
   }
   .workspace-toolbar {
-    padding-block: 20px;
+    padding-block: 14px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .account-select select {
+    max-width: 100%;
+    width: 100%;
+    font-size: 16px;
+  }
+  .currency-picker select {
+    font-size: 16px;
+  }
+  .ranges button {
+    min-width: 44px;
+    min-height: 44px;
+    font-size: 11px;
+  }
+  .chart-heading {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .toolbar-actions {
+    gap: 12px;
+    flex-direction: row;
+    align-items: center;
+  }
+  .app-footer .text-button,
+  .toolbar-actions .text-button {
+    font-size: 11px;
+  }
+  .account-actions {
+    flex-wrap: wrap;
+  }
+  .account-row, .page-title, .progress-account {
+    overflow-wrap: anywhere;
   }
   .page-title {
     padding-block: 24px;
@@ -550,15 +615,20 @@ td {
     font-size: 26px;
   }
   .page-title .pill {
-    font-size: 9px;
+    font-size: 11px;
     margin-top: 28px;
+    max-width: none;
   }
   .broker-summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .broker-summary > div {
-    padding: 15px;
+    padding: 14px 12px;
     border-bottom: 1px solid var(--line);
+  }
+  .broker-summary dt,
+  .broker-summary dd.metric-context {
+    font-size: 11px;
   }
   .broker-summary > div:nth-child(even) {
     border-right: 0;
@@ -595,24 +665,49 @@ td {
     border-top: 1px solid var(--line);
   }
   .small {
-    font-size: 10px;
+    font-size: 12px;
   }
   .chart-footnote {
-    font-size: 9px;
+    font-size: 11px;
+  }
+}
+@media (max-width: 540px) {
+  .workspace-toolbar {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .toolbar-actions {
+    justify-content: space-between;
+  }
+  .toolbar-actions .button {
+    min-width: 48%;
+  }
+  .page-title {
+    flex-direction: column-reverse;
+    gap: 8px;
+    padding-block: 16px;
+  }
+  .page-title .pill {
+    margin-top: 0;
   }
 }
 @media (max-width: 400px) {
   .app-header {
-    padding-inline: 17px;
+    padding-inline: 14px;
+    gap: 8px;
+  }
+  .app-header .brand {
+    font-size: 19px;
+    gap: 6px;
+  }
+  .app-header form {
+    gap: 10px;
   }
   .workspace {
     padding-inline: 17px;
   }
   .page-title h1 {
     font-size: 24px;
-  }
-  .page-title .pill {
-    max-width: 104px;
   }
   .performance-summary:not(.broker-summary) {
     gap: 16px;

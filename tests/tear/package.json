@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "scripts": { "test": "node sync.mjs" },
+  "devDependencies": { "@anomaly/tear": "0.4.0" }
+}
