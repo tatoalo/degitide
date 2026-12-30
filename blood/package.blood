@@ -1,0 +1,8 @@
+/// degitide-export: a native Blood export renderer for Degitide transaction
+/// history. The Go server hands it one JSON request on stdin and receives the
+/// finished PDF on stdout.
+Package {
+    name: "degitide_export"
+    version: "0.1.0"
+    entry: "degitide_export.main"
+}

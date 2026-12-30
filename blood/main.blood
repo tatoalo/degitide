@@ -1,0 +1,563 @@
+namespace degitide_export
+
+@derive(std.Json)
+pub struct Row {
+    date: str
+    instrument: str
+    kind: str
+    quantity: str
+    unit_price: str
+    currency: str
+    fee: str
+    id: str
+    product_id: str
+    counterparty: str
+}
+
+@derive(std.Json)
+pub struct Request {
+    account_id: str
+    account_name: str
+    exported_at: str
+    rows: Vec<Row>
+}
+
+priv const PAGE_W: f64 = 842.0
+priv const PAGE_H: f64 = 595.0
+priv const MARGIN: f64 = 36.0
+priv const BODY_TOP: f64 = 144.0
+priv const BODY_BOTTOM: f64 = 516.0
+
+priv const COLS: [f64; 7] = [76.0, 224.0, 56.0, 96.0, 112.0, 50.0, 156.0]
+priv const HEADERS: [str; 7] = ["DATE", "INSTRUMENT", "TYPE", "UNITS", "UNIT PRICE", "CCY", "FEE*"]
+
+/// Helvetica advance widths for bytes 32..=126, in 1/1000 em.
+priv const HELV_W: [u16; 95] = [
+    278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278,
+    556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556,
+    1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778,
+    667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556,
+    333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556,
+    556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584,
+]
+
+priv struct Builder {
+    all: std.bytes.Bytes
+    starts: Vec<u64>
+    ends: Vec<u64>
+}
+
+priv fn scaled_floor(v: f64) -> i64 {
+    if v >= 0.0 { (v * 100.0 + 0.5).to_i64() } else { (v * 100.0 - 0.5).to_i64() }
+}
+
+priv fn push_scaled(mut out: std.bytes.Bytes, hundredths: i64) {
+    if hundredths < 0 {
+        out.push_byte(45)
+    }
+    let abs: u64 = if hundredths < 0 { (-hundredths).to_u64() } else { hundredths.to_u64() }
+    let whole: u64 = abs / 100u64
+    let frac: u64 = abs % 100u64
+    let s = ""
+    std.text.push_u64(mut s, whole)
+    out.push_str(s)
+    out.push_byte(46)
+    out.push_byte((48u64 + frac / 10u64).to_u8())
+    out.push_byte((48u64 + frac % 10u64).to_u8())
+}
+
+priv fn push_pdf_string(mut out: std.bytes.Bytes, text: [u8]) {
+    out.push_byte(40)
+    for i in 0..text.len() {
+        let b: u8 = text[i]
+        if b == 40u8 || b == 41u8 || b == 92u8 {
+            out.push_byte(92)
+            out.push_byte(b)
+        } else if b < 32u8 || b == 127u8 {
+            out.push_byte(92)
+            out.push_byte(48u8 + (b >> 6u8))
+            out.push_byte(48u8 + ((b >> 3u8) & 7u8))
+            out.push_byte(48u8 + (b & 7u8))
+        } else {
+            out.push_byte(b)
+        }
+    }
+    out.push_byte(41)
+}
+
+priv fn winansi_byte(cp: u32) -> u8 {
+    if cp == 32u32 || cp == 9u32 || cp == 10u32 || cp == 13u32 || cp == 160u32 { return 32u8 }
+    if cp >= 33u32 && cp <= 126u32 { return cp.to_u8() }
+    if cp >= 161u32 && cp <= 255u32 { return cp.to_u8() }
+    if cp == 0x20ACu32 { return 0x80u8 }
+    if cp == 0x201Au32 { return 0x82u8 }
+    if cp == 0x0192u32 { return 0x83u8 }
+    if cp == 0x201Eu32 { return 0x84u8 }
+    if cp == 0x2026u32 { return 0x85u8 }
+    if cp == 0x2020u32 { return 0x86u8 }
+    if cp == 0x2021u32 { return 0x87u8 }
+    if cp == 0x02C6u32 { return 0x88u8 }
+    if cp == 0x2030u32 { return 0x89u8 }
+    if cp == 0x0160u32 { return 0x8Au8 }
+    if cp == 0x2039u32 { return 0x8Bu8 }
+    if cp == 0x0152u32 { return 0x8Cu8 }
+    if cp == 0x017Du32 { return 0x8Eu8 }
+    if cp == 0x2018u32 { return 0x91u8 }
+    if cp == 0x2019u32 { return 0x92u8 }
+    if cp == 0x201Cu32 { return 0x93u8 }
+    if cp == 0x201Du32 { return 0x94u8 }
+    if cp == 0x2022u32 { return 0x95u8 }
+    if cp == 0x2013u32 { return 0x96u8 }
+    if cp == 0x2014u32 { return 0x97u8 }
+    if cp == 0x02DCu32 { return 0x98u8 }
+    if cp == 0x2122u32 { return 0x99u8 }
+    if cp == 0x0161u32 { return 0x9Au8 }
+    if cp == 0x203Au32 { return 0x9Bu8 }
+    if cp == 0x0153u32 { return 0x9Cu8 }
+    if cp == 0x017Eu32 { return 0x9Eu8 }
+    if cp == 0x0178u32 { return 0x9Fu8 }
+    63u8
+}
+
+priv fn clean_text(s: str) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    let pending_space = false
+    for c in s.chars() {
+        let cp: u32 = c
+        let b: u8 = winansi_byte(cp)
+        if b == 32u8 {
+            if out.len() > 0 { pending_space = true }
+        } else {
+            if pending_space {
+                out.push_byte(32u8)
+                pending_space = false
+            }
+            out.push_byte(b)
+        }
+    }
+    out.view_of().to_vec()
+}
+
+priv fn byte_width(b: u8, size: f64) -> f64 {
+    let w: u64 = if b >= 32u8 && b <= 126u8 { HELV_W[(b - 32u8).to_u64()].to_u64() } else { 556u64 }
+    (w.to_f64() / 1000.0) * size
+}
+
+priv fn measure(text: [u8], size: f64) -> f64 {
+    let total: u64 = 0
+    for i in 0..text.len() {
+        let b: u8 = text[i]
+        let w: u64 = if b >= 32u8 && b <= 126u8 { HELV_W[(b - 32u8).to_u64()].to_u64() } else { 556u64 }
+        total += w
+    }
+    (total.to_f64() / 1000.0) * size
+}
+
+priv fn wrap_text(text: [u8], max_width: f64, size: f64, max_lines: u64) -> Vec<Vec<u8>> {
+    let lines: Vec<Vec<u8>> = []
+    if text.len() == 0 || max_lines == 0 { return lines }
+    let line = std.bytes.Bytes.new()
+    let line_w: f64 = 0.0
+    let truncated = false
+    let word = std.bytes.Bytes.new()
+    let space_w: f64 = byte_width(32u8, size)
+    let i: u64 = 0u64
+    while i < text.len() && !truncated {
+        while i < text.len() && text[i] == 32u8 { i += 1u64 }
+        if i >= text.len() { break }
+        word.clear()
+        while i < text.len() && text[i] != 32u8 {
+            word.push_byte(text[i])
+            i += 1u64
+        }
+        let ww: f64 = measure(word.view_of(), size)
+        if line.len() > 0 && line_w + space_w + ww > max_width {
+            if lines.len() < max_lines {
+                lines.push(line.view_of().to_vec())
+            } else {
+                truncated = true
+            }
+            line.clear()
+            line_w = 0.0
+        }
+        if truncated { break }
+        if ww <= max_width {
+            if line.len() == 0 && lines.len() >= max_lines {
+                truncated = true
+                break
+            }
+            if line.len() > 0 {
+                line.push_byte(32u8)
+                line_w += space_w
+            }
+            line.push_bytes(word.view_of())
+            line_w += ww
+        } else {
+            // A single word wider than its cell is split at byte boundaries.
+            for k in 0..word.len() {
+                let b: u8 = word.view_of()[k]
+                let bw: f64 = byte_width(b, size)
+                if line.len() > 0 && line_w + bw > max_width {
+                    if lines.len() < max_lines {
+                        lines.push(line.view_of().to_vec())
+                    } else {
+                        truncated = true
+                        break
+                    }
+                    line.clear()
+                    line_w = 0.0
+                }
+                if line.len() == 0 && lines.len() >= max_lines {
+                    truncated = true
+                    break
+                }
+                line.push_byte(b)
+                line_w += bw
+            }
+        }
+    }
+    if line.len() > 0 {
+        if lines.len() < max_lines {
+            lines.push(line.view_of().to_vec())
+        } else {
+            truncated = true
+        }
+    }
+    if truncated && lines.len() > 0 {
+        let last: Vec<u8> = lines[lines.len() - 1u64]
+        if measure(last.view_of(), size) + measure(b"...", size) <= max_width {
+            last.push_byte(46)
+            last.push_byte(46)
+            last.push_byte(46)
+        }
+    }
+    lines
+}
+
+priv fn emit_fill(mut out: std.bytes.Bytes, r: str, g: str, b: str, x: f64, y_top: f64, w: f64, h: f64) {
+    out.push_str(r)
+    out.push_byte(32)
+    out.push_str(g)
+    out.push_byte(32)
+    out.push_str(b)
+    out.push_str(" rg\n")
+    push_scaled(mut out, scaled_floor(x))
+    out.push_byte(32)
+    push_scaled(mut out, scaled_floor(PAGE_H - y_top - h))
+    out.push_byte(32)
+    push_scaled(mut out, scaled_floor(w))
+    out.push_byte(32)
+    push_scaled(mut out, scaled_floor(h))
+    out.push_str(" re f\n")
+}
+
+priv fn emit_line(mut out: std.bytes.Bytes, r: str, g: str, b: str, width: str, x1: f64, y1_top: f64, x2: f64, y2_top: f64) {
+    out.push_str(r)
+    out.push_byte(32)
+    out.push_str(g)
+    out.push_byte(32)
+    out.push_str(b)
+    out.push_str(" RG ")
+    out.push_str(width)
+    out.push_str(" w ")
+    push_scaled(mut out, scaled_floor(x1))
+    out.push_byte(32)
+    push_scaled(mut out, scaled_floor(PAGE_H - y1_top))
+    out.push_str(" m ")
+    push_scaled(mut out, scaled_floor(x2))
+    out.push_byte(32)
+    push_scaled(mut out, scaled_floor(PAGE_H - y2_top))
+    out.push_str(" l S\n")
+}
+
+priv fn emit_text(mut out: std.bytes.Bytes, x: f64, y_top: f64, size: u64, bold: bool, text: [u8]) {
+    out.push_str("BT /")
+    if bold { out.push_str("F2") } else { out.push_str("F1") }
+    out.push_byte(32)
+    let size_s = ""
+    std.text.push_u64(mut size_s, size)
+    out.push_str(size_s)
+    out.push_str(" Tf 1 0 0 1 ")
+    push_scaled(mut out, scaled_floor(x))
+    out.push_byte(32)
+    let baseline: f64 = PAGE_H - y_top - (size.to_f64() * 0.8)
+    push_scaled(mut out, scaled_floor(baseline))
+    out.push_str(" Tm ")
+    push_pdf_string(mut out, text)
+    out.push_str(" Tj ET\n")
+}
+
+priv fn draw_header(mut b: Builder, account_name: str, exported_at: str, row_count: u64) {
+    emit_text(mut b.all, 36.0, 27.0, 24u64, true, clean_text("degitide / Transactions"))
+    emit_text(mut b.all, 36.0, 64.0, 11u64, false, clean_text(account_name))
+    let count_s = ""
+    std.text.push_u64(mut count_s, row_count)
+    let summary = "${count_s} saved transactions  |  Exported ${exported_at} UTC"
+    emit_text(mut b.all, 36.0, 85.0, 9u64, false, clean_text(summary))
+    emit_fill(mut b.all, "0.91", "0.925", "0.875", 36.0, 111.0, 770.0, 25.0)
+    let x: f64 = 36.0
+    for i in 0..7u64 {
+        emit_text(mut b.all, x + 6.0, 118.0, 8u64, true, clean_text(HEADERS[i]))
+        x += COLS[i]
+    }
+}
+
+priv fn start_page(mut b: Builder, account_name: str, exported_at: str, row_count: u64) {
+    b.starts.push(b.all.len())
+    b.ends.push(b.all.len())
+    draw_header(mut b, account_name, exported_at, row_count)
+}
+
+priv fn finish_page(mut b: Builder) {
+    let idx: u64 = b.ends.len() - 1u64
+    b.ends[idx] = b.all.len()
+}
+
+priv fn render_pdf(move req: Request) -> std.bytes.Bytes {
+    let account_name: str = req.account_name.clone()
+    let exported_at: str = req.exported_at.clone()
+    let row_count: u64 = req.rows.len()
+    let b = Builder { all: std.bytes.Bytes.with_capacity(131_072u64), starts: [], ends: [] }
+    start_page(mut b, account_name, exported_at, row_count)
+    let y: f64 = BODY_TOP
+    if row_count == 0u64 {
+        emit_text(mut b.all, 36.0, y + 15.0, 11u64, false, clean_text("No saved transactions for this account."))
+    }
+    for row in move req.rows {
+        let cell_lines: Vec<Vec<Vec<u8>>> = []
+        let c0 = wrap_text(clean_text(row.date), COLS[0] - 18.0, 9.0, 4u64)
+        let c1 = wrap_text(clean_text(row.instrument), COLS[1] - 18.0, 9.0, 4u64)
+        let c2 = wrap_text(clean_text(row.kind), COLS[2] - 18.0, 9.0, 4u64)
+        let c3 = wrap_text(clean_text(row.quantity), COLS[3] - 18.0, 9.0, 4u64)
+        let c4 = wrap_text(clean_text(row.unit_price), COLS[4] - 18.0, 9.0, 4u64)
+        let c5 = wrap_text(clean_text(row.currency), COLS[5] - 18.0, 9.0, 4u64)
+        let c6 = wrap_text(clean_text(row.fee), COLS[6] - 18.0, 9.0, 4u64)
+        let max_lines: u64 = 1u64
+        if c0.len() > max_lines { max_lines = c0.len() }
+        if c1.len() > max_lines { max_lines = c1.len() }
+        if c2.len() > max_lines { max_lines = c2.len() }
+        if c3.len() > max_lines { max_lines = c3.len() }
+        if c4.len() > max_lines { max_lines = c4.len() }
+        if c5.len() > max_lines { max_lines = c5.len() }
+        if c6.len() > max_lines { max_lines = c6.len() }
+        cell_lines.push(c0)
+        cell_lines.push(c1)
+        cell_lines.push(c2)
+        cell_lines.push(c3)
+        cell_lines.push(c4)
+        cell_lines.push(c5)
+        cell_lines.push(c6)
+        let detail = ""
+        detail.push("ID: ")
+        detail.push(row.id)
+        detail.push("   |   Product: ")
+        detail.push(row.product_id)
+        if row.counterparty.len() > 0 {
+            detail.push("   |   Counterparty: ")
+            detail.push(row.counterparty)
+        }
+        let details = wrap_text(clean_text(detail), 734.0, 8.0, 2u64)
+        let row_h: f64 = max_lines.to_f64() * 13.0 + details.len().to_f64() * 12.0 + 17.0
+        if y + row_h > BODY_BOTTOM {
+            finish_page(mut b)
+            start_page(mut b, account_name, exported_at, row_count)
+            y = BODY_TOP
+        }
+        let cx: f64 = MARGIN
+        for c in 0..7u64 {
+            let lines_c = cell_lines[c]
+            for j in 0..lines_c.len() {
+                emit_text(mut b.all, cx + 6.0, y + j.to_f64() * 13.0, 9u64, false, lines_c[j].view_of())
+            }
+            cx += COLS[c]
+        }
+        for j in 0..details.len() {
+            emit_text(mut b.all, MARGIN + 6.0, y + max_lines.to_f64() * 13.0 + j.to_f64() * 12.0 + 3.0, 8u64, false, details[j].view_of())
+        }
+        y += row_h
+        emit_line(mut b.all, "0.86", "0.87", "0.82", "0.5", MARGIN, y - 7.0, PAGE_W - MARGIN, y - 7.0)
+    }
+    finish_page(mut b)
+
+    let out = std.bytes.Bytes.with_capacity(b.all.len() + 16_384u64)
+    out.push_str("%PDF-1.7\n%degitide\n")
+    let offsets: Vec<u64> = []
+    let page_count: u64 = b.starts.len()
+
+    // 1: Catalog
+    offsets.push(out.len())
+    out.push_str("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n")
+    // 2: Pages
+    offsets.push(out.len())
+    out.push_str("2 0 obj\n<< /Type /Pages /Count ")
+    let count_s = ""
+    std.text.push_u64(mut count_s, page_count)
+    out.push_str(count_s)
+    out.push_str(" /Kids [")
+    for p in 0..page_count {
+        out.push_byte(32)
+        let id_s = ""
+        std.text.push_u64(mut id_s, 5u64 + 2u64 * p)
+        out.push_str(id_s)
+        out.push_str(" 0 R")
+    }
+    out.push_str(" ] >>\nendobj\n")
+    // 3: regular font
+    offsets.push(out.len())
+    out.push_str("3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\nendobj\n")
+    // 4: bold font
+    offsets.push(out.len())
+    out.push_str("4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>\nendobj\n")
+
+    for p in 0..page_count {
+        let page_id: u64 = 5u64 + 2u64 * p
+        let content_id: u64 = page_id + 1u64
+        // Page object, one key per line so consumers (and tests) can read it.
+        offsets.push(out.len())
+        let page_id_s = ""
+        std.text.push_u64(mut page_id_s, page_id)
+        out.push_str(page_id_s)
+        out.push_str(" 0 obj\n<<\n/Type /Page\n/Parent 2 0 R\n/MediaBox [0 0 842 595]\n/Resources << /Font << /F1 3 0 R /F2 4 0 R >> >>\n/Contents ")
+        let content_ref = ""
+        std.text.push_u64(mut content_ref, content_id)
+        out.push_str(content_ref)
+        out.push_str(" 0 R\n>>\nendobj\n")
+
+        let content = std.bytes.Bytes.with_capacity((b.ends[p] - b.starts[p]) + 1024u64)
+        content.push_bytes(b.all.view_range(b.starts[p], b.ends[p]))
+        // Footer is appended after every body page exists, so it knows the total.
+        emit_text(mut content, 36.0, PAGE_H - 57.0, 8u64, false, clean_text("* Fees are recorded as received; their currency is not inferred. Values in different currencies are not added together."))
+        emit_text(mut content, 36.0, PAGE_H - 43.0, 8u64, false, clean_text("All saved history for this account. Long labels may be shortened; CSV and JSON retain their full text."))
+        let pn = ""
+        pn.push("Page ")
+        let ps = ""
+        std.text.push_u64(mut ps, p + 1u64)
+        let ts = ""
+        std.text.push_u64(mut ts, page_count)
+        pn.push(ps)
+        pn.push(" of ")
+        pn.push(ts)
+        emit_text(mut content, PAGE_W - 113.0, PAGE_H - 43.0, 8u64, false, clean_text(pn))
+
+        let packed: Vec<u8> = std.compress.deflate.deflate_zlib_level(content.view_of(), 6u8)
+        offsets.push(out.len())
+        out.push_str(content_ref)
+        out.push_str(" 0 obj\n<< /Filter /FlateDecode /Length ")
+        let len_s = ""
+        std.text.push_u64(mut len_s, packed.len())
+        out.push_str(len_s)
+        out.push_str(" >>\nstream\n")
+        out.push_bytes(packed.view_of())
+        out.push_str("\nendstream\nendobj\n")
+    }
+
+    let xref_at: u64 = out.len()
+    out.push_str("xref\n0 ")
+    let size_s = ""
+    std.text.push_u64(mut size_s, offsets.len() + 1u64)
+    out.push_str(size_s)
+    out.push_str("\n0000000000 65535 f \n")
+    for i in 0..offsets.len() {
+        let off: u64 = offsets[i]
+        let d: u64 = 1_000_000_000u64
+        while d > 0u64 {
+            out.push_byte((48u64 + (off / d) % 10u64).to_u8())
+            d /= 10u64
+        }
+        out.push_str(" 00000 n \n")
+    }
+    out.push_str("trailer\n<< /Size ")
+    out.push_str(size_s)
+    out.push_str(" /Root 1 0 R >>\nstartxref\n")
+    let xref_s = ""
+    std.text.push_u64(mut xref_s, xref_at)
+    out.push_str(xref_s)
+    out.push_str("\n%%EOF\n")
+    out
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let raw_bytes = std.sys.Stdio.read_all_bytes(std.u64.MAX)?
+    let raw = raw_bytes.to_str() catch {
+        _ => {
+            std.sys.Stdio.eprintln("degitide-export: request is not valid UTF-8")
+            return 2u8
+        }
+    }
+    let req = std.json.decode<Request>(raw) catch {
+        _ => {
+            std.sys.Stdio.eprintln("degitide-export: request is not valid JSON")
+            return 2u8
+        }
+    }
+    let pdf = render_pdf(move req)
+    std.sys.Stdio.write_out(pdf.view_of())?
+    0u8
+}
+
+test "scaled coordinates" {
+    let b = std.bytes.Bytes.new()
+    push_scaled(mut b, 12345i64)
+    assert b.to_str()? == "123.45"
+    b.clear()
+    push_scaled(mut b, -5i64)
+    assert b.to_str()? == "-0.05"
+}
+
+test "winansi text is clean and PDF escaped" {
+    let t = clean_text("Café € (x) \\ y")
+    let out = std.bytes.Bytes.new()
+    push_pdf_string(mut out, t.view_of())
+    let expected: Vec<u8> = [40u8, 67u8, 97u8, 102u8, 0xE9u8, 32u8, 0x80u8, 32u8, 92u8, 40u8, 120u8, 92u8, 41u8, 32u8, 92u8, 92u8, 32u8, 121u8, 41u8]
+    assert std.bytes.eq(out.view_of(), expected.view_of())
+}
+
+test "small export produces a valid paginated PDF" {
+    let req = Request {
+        account_id: "default",
+        account_name: "Épargne €",
+        exported_at: "30 Dec 2026, 12:00",
+        rows: [
+            Row { date: "2026-01-01", instrument: "Vanguard FTSE All-World", kind: "BUY", quantity: "1", unit_price: "100", currency: "EUR", fee: "0.5", id: "tx-1", product_id: "P1", counterparty: "XETRA" },
+            Row { date: "2026-01-02", instrument: "iShares Core MSCI World", kind: "SELL", quantity: "-2", unit_price: "90", currency: "EUR", fee: "1", id: "tx-2", product_id: "P2", counterparty: "" },
+        ],
+    }
+    let pdf = render_pdf(move req)
+    let text = pdf.into_str_lossy()
+    assert text.starts_with("%PDF-1.7\n")
+    assert text.ends_with("%%EOF\n")
+    assert text.contains("/Type /Page\n")
+    assert text.contains("/Length ")
+}
+
+test "wrap_text caps lines and hard-splits long words" {
+    let lines = wrap_text(clean_text("one two three four five six seven"), 42.0, 9.0, 2u64)
+    assert lines.len() == 2u64
+    let long = wrap_text(clean_text("abcdefghijklmnopqrstuvwxyz"), 20.0, 9.0, 4u64)
+    assert long.len() >= 2u64
+    assert long.len() <= 4u64
+}
+
+test "empty export is one valid page" {
+    let req = Request { account_id: "default", account_name: "Empty €", exported_at: "30 Dec 2026, 12:00", rows: [] }
+    let pdf = render_pdf(move req)
+    let text = pdf.into_str_lossy()
+    assert text.contains("/Count 1 ")
+    assert text.contains("/Filter /FlateDecode")
+    assert text.ends_with("%%EOF\n")
+}
+
+test "a long table paginates and compresses streams" {
+    let rows: Vec<Row> = []
+    for i in 0..30u64 {
+        let id = "tx-$i"
+        rows.push(Row { date: "2026-01-01", instrument: "Vanguard FTSE All-World UCITS ETF Distributing", kind: "BUY", quantity: "1.25", unit_price: "123.45", currency: "EUR", fee: "0.5", id, product_id: "US0000000001", counterparty: "XETRA" })
+    }
+    let req = Request { account_id: "default", account_name: "Main account", exported_at: "30 Dec 2026, 12:00", rows }
+    let pdf = render_pdf(move req)
+    let text = pdf.into_str_lossy()
+    assert text.contains("/Filter /FlateDecode")
+    assert text.contains("/Type /Page\n")
+    assert !text.contains("/Count 1 ")
+    assert text.ends_with("%%EOF\n")
+}

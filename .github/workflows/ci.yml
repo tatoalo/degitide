@@ -48,6 +48,39 @@ jobs:
       - name: Vet
         run: go vet ./...
 
+  blood:
+    name: Blood export helper
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Install Clang
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang lld
+
+      - name: Install Blood
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/v0.0.27/tools/install/install.sh -o /tmp/install-blood.sh
+          sh /tmp/install-blood.sh --version 0.0.27
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - name: Test Blood package
+        working-directory: blood
+        run: blood test
+
+      - name: Build and test export helper
+        run: |
+          cd blood
+          blood build degitide_export.main -o "$RUNNER_TEMP/degitide-export"
+          cd ..
+          DEGITIDE_EXPORT_HELPER="$RUNNER_TEMP/degitide-export" go test ./internal/server -run 'Export' -v
+
   python:
     name: Python
     runs-on: ubuntu-latest

@@ -119,6 +119,11 @@ func transactionsCSV(rows []exportedTransaction) ([]byte, error) {
 }
 
 func transactionsPDF(account db.Account, rows []exportedTransaction, now time.Time) ([]byte, error) {
+	if output, used, err := transactionsPDFBlood(account, rows, now); used && err == nil {
+		return output, nil
+	} else if used {
+		log.Printf("blood PDF renderer failed, falling back to Go: %v", err)
+	}
 	const width, height, margin = 842.0, 595.0, 36.0
 	pdf := &gopdf.GoPdf{}
 	pdf.Start(gopdf.Config{PageSize: gopdf.Rect{W: width, H: height}})
