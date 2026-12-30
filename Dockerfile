@@ -1,5 +1,32 @@
 # syntax=docker/dockerfile:1
 
+FROM --platform=$TARGETPLATFORM debian:bookworm-slim AS blood-builder
+ARG TARGETARCH
+ARG BLOOD_VERSION=0.0.27
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl gnupg xz-utils \
+    && curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | gpg --dearmor -o /usr/share/keyrings/llvm.gpg \
+    && echo "deb [signed-by=/usr/share/keyrings/llvm.gpg] https://apt.llvm.org/bookworm/ llvm-toolchain-bookworm-18 main" > /etc/apt/sources.list.d/llvm.list \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends clang-18 lld-18 libc6-dev \
+    && rm -rf /var/lib/apt/lists/* \
+    && ln -sf /usr/bin/clang-18 /usr/local/bin/clang \
+    && if [ -x /usr/bin/ld.lld-18 ]; then ln -sf /usr/bin/ld.lld-18 /usr/local/bin/ld.lld; elif [ -x /usr/lib/llvm-18/bin/ld.lld ]; then ln -sf /usr/lib/llvm-18/bin/ld.lld /usr/local/bin/ld.lld; fi
+RUN set -eu; \
+    case "${TARGETARCH}" in \
+      amd64) arch=x86_64; sum=cf8ed8424b7a6bf28425c3464ba9f4d4c005bd0a3c424a14df612ece0e28878a ;; \
+      arm64) arch=arm64; sum=ad4bcbe4fe12e65ca046b0d20f3ee0da6071c7149c9a466cf1626da9133971a8 ;; \
+      *) echo "unsupported TARGETARCH=${TARGETARCH}" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL "https://github.com/anomalyco/blood/releases/download/v${BLOOD_VERSION}/blood-${BLOOD_VERSION}-linux-${arch}.tar.gz" -o /tmp/blood.tar.gz; \
+    echo "${sum}  /tmp/blood.tar.gz" | sha256sum -c -; \
+    mkdir -p /opt/blood; \
+    tar -xzf /tmp/blood.tar.gz -C /opt/blood; \
+    rm /tmp/blood.tar.gz
+COPY blood /src/blood
+RUN cd /src/blood && /opt/blood/blood build degitide_export.main -o /out/degitide-export
+
 FROM --platform=$BUILDPLATFORM golang:1.25-bookworm AS go-builder
 WORKDIR /src
 COPY go.mod go.sum ./
@@ -20,6 +47,7 @@ RUN groupadd --gid 10999 degitide-ipc \
     && groupadd --gid 10000 degitide-app \
     && useradd --uid 10000 --gid 10000 --groups 10999,10997 --create-home --shell /usr/sbin/nologin degitide-app
 COPY --from=go-builder /out/degitide /usr/local/bin/degitide
+COPY --from=blood-builder /out/degitide-export /usr/local/bin/degitide-export
 USER degitide-app
 WORKDIR /app
 EXPOSE 8391
@@ -100,6 +128,7 @@ RUN python -m venv /opt/proxy-venv \
     && rm /tmp/proxy-requirements.txt \
     && mkdir /data && chown 10001:10001 /data && chmod 0700 /data
 COPY --from=go-builder /out/degitide /usr/local/bin/degitide
+COPY --from=blood-builder /out/degitide-export /usr/local/bin/degitide-export
 COPY proxy /app/proxy
 COPY docker/all-in-one.py /app/all-in-one.py
 ARG VERSION=dev

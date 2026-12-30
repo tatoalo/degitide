@@ -2,13 +2,24 @@ GO ?= go
 PYTHON ?= python3
 VENV ?= .venv
 BINARY := bin/degitide
+BLOOD ?= blood
 SURE_TEST_COMPOSE := docker compose -f tests/integration/sure/compose.yml -f tests/integration/sure/compat.yml
 
-.PHONY: build run worker install-worker install-browser test test-browser test-sure test-sure-down fmt docker-build docker-up docker-native-login docker-sync-mode docker-dashboard-token docker-down clean
+.PHONY: build run blood-build blood-test test-with-blood worker install-worker install-browser test test-browser test-sure test-sure-down fmt docker-build docker-up docker-native-login docker-sync-mode docker-dashboard-token docker-down clean
 
 build:
 	mkdir -p bin
 	$(GO) build -o $(BINARY) ./cmd/degitide
+
+blood-build:
+	mkdir -p bin
+	cd blood && $(BLOOD) build degitide_export.main -o ../bin/degitide-export
+
+blood-test:
+	cd blood && $(BLOOD) test
+
+test-with-blood: blood-build
+	DEGITIDE_EXPORT_HELPER="$(abspath bin/degitide-export)" $(GO) test ./internal/server -run 'Export'
 
 run: build
 	./$(BINARY)
@@ -70,6 +81,6 @@ docker-down:
 	docker compose down
 
 clean:
-	rm -f $(BINARY)
+	rm -f $(BINARY) bin/degitide-export
 	find worker -type f -name '*.pyc' -delete
 	find worker -type d -name '__pycache__' -empty -delete
